@@ -1,0 +1,49 @@
+<header><p class="eyebrow">ASSISTENTE FINANCEIRO POR TEXTO E VOZ</p><h1>Assistente</h1>
+  <p>Consultas usam dados do backend. Receitas e despesas só mudam o saldo após você revisar e confirmar uma proposta.</p>
+</header>
+@if (historyLoading()) { <p role="status">Carregando histórico e configuração do assistente…</p> }
+@if (historyError()) { <p class="error" role="alert">{{ historyError() }}</p><button mat-button type="button" (click)="loadHistory(0)">Recarregar histórico</button> }
+@if (history(); as config) {
+  <p class="notice" role="status">{{ config.mode === 'MOCK' ? 'Modo simulado: interpreta comandos de exemplo, sem LLM e sem enviar mensagens à OpenAI. Confirmar uma proposta cria um lançamento no banco local.' : 'Modo OpenAI: mensagens são enviadas ao provedor externo, podem conter dados financeiros e gerar cobrança.' }}</p>
+  <div class="layout">
+    <section class="panel" aria-labelledby="chat-title"><h2 id="chat-title">Novo comando</h2>
+      <p class="muted">Um comando por vez, sem memória de conversa no modelo. Exemplos: “Qual meu saldo?”, “Quanto gastei neste mês?”, “Gastei 45 reais com Alimentação hoje”.</p>
+      <p class="muted">Não cole senhas, tokens, chaves de API ou dados pessoais de terceiros na mensagem.</p>
+      <app-voice-input [available]="config.audio.transcriptionAvailable" [mode]="config.mode" [disabled]="pending()" (busyChange)="voiceBusy.set($event)" (textReady)="applyTranscript($event)" />
+      <p role="status">{{ transcriptNotice() }}</p>
+      <form [formGroup]="form" (ngSubmit)="send()" novalidate [attr.aria-busy]="pending()">
+        <fieldset [disabled]="pending()">
+          <app-resource-picker kind="wallet" label="Carteira do assistente (opcional)" [optional]="true" [value]="form.controls.walletId.value"
+            [disabled]="pending()" [refresh]="refreshWallets()" (valueChange)="form.controls.walletId.setValue($event)" />
+          <app-resource-picker kind="category" label="Categoria do assistente (opcional)" [optional]="true" [value]="form.controls.categoryId.value"
+            [disabled]="pending()" (valueChange)="form.controls.categoryId.setValue($event)" />
+          <p class="muted">Para saldo/propostas, selecione a carteira. Para propostas, escolha a categoria ou informe seu nome exato sem ambiguidade.</p>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Fuso horário</mat-label><input matInput formControlName="timeZone" required />
+            <mat-hint>“Hoje” e “este mês” usam este fuso, informado pelo dispositivo.</mat-hint><mat-error>Informe um fuso horário válido.</mat-error></mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Data de referência (opcional)</mat-label><input matInput type="date" formControlName="referenceDate" />
+            <mat-hint>Apenas para propostas. Sem seleção, informe hoje, ontem ou uma data ISO na mensagem. O horário de referência será o início desse dia.</mat-hint></mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Mensagem</mat-label><textarea #messageInput matInput formControlName="message" rows="4" required></textarea>
+            <mat-error>Envie de 1 a 2000 caracteres.</mat-error></mat-form-field>
+          @if (config.providerConsentRequired) { <label class="consent"><input type="checkbox" formControlName="providerConsent" /> Autorizo o envio desta mensagem, que pode conter dados financeiros, à OpenAI.</label> }
+          <button mat-flat-button type="submit" [disabled]="pending() || voiceBusy()">{{ pending() ? 'Interpretando…' : 'Enviar comando' }}</button>
+        </fieldset>
+      </form>
+      <p class="muted">Enviar uma mensagem nunca confirma um lançamento. Se perder a resposta, consulte o histórico antes de reenviar para evitar propostas repetidas.</p>
+    </section>
+    <section aria-labelledby="responses-title"><h2 id="responses-title">Respostas desta sessão</h2>
+      @if (!replies().length) { <p>Envie um comando para começar. Nenhum saldo ou valor será inventado.</p> }
+      @for (item of replies(); track item.command.commandId) {
+        <blockquote>{{ item.text }}</blockquote>
+        <app-assistant-card [command]="item.command" [busy]="confirming().has(item.command.commandId)" (confirm)="confirm($event)" />
+      }
+    </section>
+  </div>
+  <div class="error" role="alert" aria-atomic="true">{{ error() }}</div>
+  <section aria-labelledby="history-title" class="history"><h2 id="history-title">Seu histórico de comandos</h2>
+    <button mat-button type="button" [disabled]="historyLoading()" (click)="loadHistory(0)">Atualizar histórico</button>
+    <p class="muted">Histórico mínimo: propostas e estados. O texto original e os valores das consultas anteriores não são armazenados aqui.</p>
+    @if (!config.items.length) { <p>Nenhum comando registrado.</p> }
+    @for (command of config.items; track command.commandId) { <app-assistant-card [command]="command" [busy]="confirming().has(command.commandId)" (confirm)="confirm($event)" /> }
+    <app-page-controls [meta]="config.pagination" label="Histórico do assistente" [disabled]="historyLoading()" (pageChange)="loadHistory($event)" />
+  </section>
+}

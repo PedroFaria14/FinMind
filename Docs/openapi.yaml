@@ -1,0 +1,411 @@
+openapi: 3.1.0
+info:
+  title: Lumora AI API
+  version: 0.5.0
+  description: |
+    Authentication, manual personal finance and operational API. All money is simulated BRL.
+    JWT access tokens expire after 15 minutes. There are no refresh tokens or
+    server-side logout/revocation in this delivery. Use Authorization: Bearer.
+    Email is stripped and lowercased. Passwords are never normalized or trimmed.
+    Actuator responses retain their native format, not ProblemDetail.
+    Health endpoints are public and never expose component details.
+servers:
+  - url: http://localhost:8080
+security: []
+paths:
+  /api/assistant/transcriptions:
+    $ref: './audio.openapi.yaml#/paths/~1api~1assistant~1transcriptions'
+  /api/assistant/speech:
+    $ref: './audio.openapi.yaml#/paths/~1api~1assistant~1speech'
+  /api/assistant/chat:
+    $ref: './assistant.openapi.yaml#/paths/~1api~1assistant~1chat'
+  /api/assistant/commands/{id}/confirm:
+    $ref: './assistant.openapi.yaml#/paths/~1api~1assistant~1commands~1{id}~1confirm'
+  /api/assistant/history:
+    $ref: './assistant.openapi.yaml#/paths/~1api~1assistant~1history'
+  /api/wallets:
+    $ref: './finance.openapi.yaml#/paths/~1api~1wallets'
+  /api/wallets/{id}:
+    $ref: './finance.openapi.yaml#/paths/~1api~1wallets~1{id}'
+  /api/categories:
+    $ref: './finance.openapi.yaml#/paths/~1api~1categories'
+  /api/transactions:
+    $ref: './finance.openapi.yaml#/paths/~1api~1transactions'
+  /api/transactions/{id}:
+    $ref: './finance.openapi.yaml#/paths/~1api~1transactions~1{id}'
+  /api/auth/register:
+    post:
+      operationId: registerUser
+      summary: Register a user with the USER role
+      description: |
+        Creates a user without issuing a token. Concurrent registrations of the
+        same normalized email yield one success and one conflict.
+        A 409 response reveals that the email is registered; this trade-off is
+        explicit for this local educational application.
+        Default local limit: 5 requests per client IP per hour, including failures.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '201':
+          description: User created; password and hash are never returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: USER_EMAIL_ALREADY_EXISTS
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /api/auth/login:
+    post:
+      operationId: loginUser
+      summary: Authenticate using email and password
+      description: |
+        Uniform failure for unknown email and incorrect password.
+        Default local limit: 10 requests per client IP per 15 minutes, including successes.
+        Tokens must not be stored in browser persistent storage.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '200':
+          description: Authenticated; Cache-Control is no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /api/users/me:
+    get:
+      operationId: getCurrentUser
+      summary: Get the authenticated user's own profile
+      description: Identity comes from the validated token subject, never a client-supplied user ID.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: The current user's profile, without password or hash
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: AUTH_FORBIDDEN
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /actuator/health:
+    get:
+      operationId: getHealth
+      summary: Aggregate health including the database
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          $ref: '#/components/responses/Healthy'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '503':
+          $ref: '#/components/responses/Unhealthy'
+  /actuator/health/liveness:
+    get:
+      operationId: getLiveness
+      summary: Process liveness, independent of database availability
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          $ref: '#/components/responses/Healthy'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '503':
+          $ref: '#/components/responses/Unhealthy'
+  /actuator/health/readiness:
+    get:
+      operationId: getReadiness
+      summary: Readiness including PostgreSQL connectivity
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          $ref: '#/components/responses/Healthy'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '503':
+          $ref: '#/components/responses/Unhealthy'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: HS256; required issuer, audience, UUID subject, issued-at, not-before, expiry and role list; at most 30s clock skew. Issued tokens also carry a random jti.
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Credentials'
+  parameters:
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: Safe identifiers are propagated; invalid or absent values are replaced by a UUID.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: '^[A-Za-z0-9._-]+$'
+  headers:
+    CorrelationId:
+      description: Identifier propagated to structured request logs.
+      schema:
+        type: string
+  responses:
+    ValidationError:
+      description: VALIDATION_ERROR; details identify fields without echoing submitted values
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+    Unauthorized:
+      description: AUTH_INVALID_CREDENTIALS or AUTH_UNAUTHENTICATED
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+          description: Bearer challenge for protected resources
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    RateLimited:
+      description: AUTH_RATE_LIMITED; limiter is bounded, local to one process and fails closed at capacity
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    DatabaseUnavailable:
+      description: AUTH_DATABASE_UNAVAILABLE; no database details are exposed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotAcceptable:
+      description: The requested representation is not supported
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Healthy:
+      description: Available
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/vnd.spring-boot.actuator.v3+json:
+          schema:
+            $ref: '#/components/schemas/Health'
+          example:
+            status: UP
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Health'
+    Unhealthy:
+      description: Unavailable, out of service or not ready
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/vnd.spring-boot.actuator.v3+json:
+          schema:
+            $ref: '#/components/schemas/Health'
+          example:
+            status: DOWN
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Health'
+  schemas:
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Stripped and lowercased before validation and storage
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 72
+          description: Also limited to 72 UTF-8 bytes; at least 12 Unicode code points; never silently truncated
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, role, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          const: USER
+        createdAt:
+          type: string
+          format: date-time
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken:
+          type: string
+          description: Sensitive bearer credential; never log or persist in browser storage
+        tokenType:
+          type: string
+          const: Bearer
+        expiresIn:
+          type: integer
+          const: 900
+        user:
+          $ref: '#/components/schemas/User'
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          required: [code, details]
+          properties:
+            code:
+              const: VALIDATION_ERROR
+            details:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required: [field, message]
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN, OUT_OF_SERVICE, UNKNOWN]
+        groups:
+          type: array
+          description: Group names returned only by aggregate health; no component details.
+          uniqueItems: true
+          items:
+            type: string
+            enum: [liveness, readiness]
+      additionalProperties: false
+    ProblemDetail:
+      type: object
+      description: |
+        Common MVC error format. Messages support pt-BR (default) and en
+        through Accept-Language. Framework HTTP statuses are preserved.
+        Codes are cataloged in Docs/error-catalog.yaml.
+        Used for MVC and security errors, not Actuator health payloads.
+      required: [type, title, status, detail, instance]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          const: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+          enum:
+            - USER_EMAIL_ALREADY_EXISTS
+            - AUTH_INVALID_CREDENTIALS
+            - AUTH_UNAUTHENTICATED
+            - AUTH_FORBIDDEN
+            - AUTH_RATE_LIMITED
+            - AUTH_DATABASE_UNAVAILABLE
+            - VALIDATION_ERROR
+            - WALLET_NOT_FOUND
+            - CATEGORY_NOT_FOUND
+            - TRANSACTION_NOT_FOUND
+            - WALLET_INSUFFICIENT_FUNDS
+            - WALLET_BALANCE_LIMIT_EXCEEDED
+            - TX_IDEMPOTENCY_CONFLICT
+            - FINANCE_DATABASE_UNAVAILABLE
+            - ASSISTANT_COMMAND_NOT_FOUND
+            - ASSISTANT_COMMAND_EXPIRED
+            - ASSISTANT_COMMAND_NOT_CONFIRMABLE
+            - ASSISTANT_PROVIDER_UNAVAILABLE
+            - ASSISTANT_INVALID_RESPONSE
+            - ASSISTANT_RATE_LIMITED
+            - ASSISTANT_DATABASE_UNAVAILABLE
+            - ASSISTANT_AUDIO_TOO_LARGE
+            - ASSISTANT_AUDIO_UNSUPPORTED
+            - ASSISTANT_SPEECH_NOT_FOUND
+        details:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string

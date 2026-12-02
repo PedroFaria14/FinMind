@@ -1,0 +1,21 @@
+<section aria-labelledby="account-title" class="account-panel">
+  <p class="eyebrow">ÁREA AUTENTICADA</p>
+  <h1 id="account-title">Minha conta</h1>
+  @if (loading()) {
+    <p role="status">Carregando seus dados…</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    <button mat-flat-button type="button" (click)="load()" [disabled]="loading()">Tentar novamente</button>
+  }
+  @if (profile(); as user) {
+    <dl>
+      <dt>E-mail</dt><dd>{{ user.email }}</dd>
+      <dt>Perfil</dt><dd>Usuário</dd>
+      <dt>Conta criada em</dt><dd>{{ user.createdAt | date: 'dd/MM/yyyy' }}</dd>
+    </dl>
+    <p>Seus dados foram consultados com sua identidade autenticada no backend.</p>
+  }
+  <p class="next-step">O controle financeiro manual da etapa 3 está disponível no menu: carteiras, categorias e extrato.</p>
+  <p class="session-note">A sessão expira em até 15 minutos e não é preservada ao recarregar a página.</p>
+</section>

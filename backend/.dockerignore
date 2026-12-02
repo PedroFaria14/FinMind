@@ -1,0 +1,15 @@
+# Allowlist: no .env, Git, tests, artifacts, audio uploads or unrelated tools in the context.
+*
+!.mvn/
+!.mvn/wrapper/
+!.mvn/wrapper/maven-wrapper.properties
+!mvnw
+!pom.xml
+!src/
+!src/main/
+!src/main/**
+!tools/
+!tools/HealthCheck.java
+**/.env*
+**/*.pem
+**/*.key

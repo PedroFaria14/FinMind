@@ -1,0 +1,100 @@
+version: 1
+description: Stable error codes for the Lumora authentication, finance and assistant API. Messages use i18n.
+format: ProblemDetail with an optional code extension and validation details.
+errors:
+  ASSISTANT_AUDIO_TOO_LARGE:
+    httpStatus: 413
+    messageKey: audio.too-large
+    description: Audio exceeds 2000000 bytes or 60 seconds; rejected before provider access.
+  ASSISTANT_AUDIO_UNSUPPORTED:
+    httpStatus: 415
+    messageKey: audio.unsupported
+    description: Only RIFF/WAVE PCM16 mono 16000 Hz is accepted; extension/MIME alone are not trusted.
+  ASSISTANT_SPEECH_NOT_FOUND:
+    httpStatus: 404
+    messageKey: audio.speech-not-found
+    description: Speech source absent, expired, evicted, foreign or stale relative to the command state.
+  ASSISTANT_COMMAND_NOT_FOUND:
+    httpStatus: 404
+    messageKey: assistant.command-not-found
+    description: Command absent or owned by another user.
+  ASSISTANT_COMMAND_EXPIRED:
+    httpStatus: 409
+    messageKey: assistant.command-expired
+    description: Pending proposal expired before acquiring its confirmation lock.
+  ASSISTANT_COMMAND_NOT_CONFIRMABLE:
+    httpStatus: 409
+    messageKey: assistant.not-confirmable
+    description: A read-only or clarification command cannot be confirmed.
+  ASSISTANT_PROVIDER_UNAVAILABLE:
+    httpStatus: 503
+    messageKey: assistant.provider-unavailable
+    description: Provider failure or bounded timeout; never exposed raw.
+  ASSISTANT_INVALID_RESPONSE:
+    httpStatus: 502
+    messageKey: assistant.invalid-response
+    description: Invalid provider response, forbidden tool call, transcript or MP3; does not change financial state.
+  ASSISTANT_RATE_LIMITED:
+    httpStatus: 429
+    messageKey: assistant.rate-limited
+    description: Bounded per-user request quota or model execution capacity reached.
+  ASSISTANT_DATABASE_UNAVAILABLE:
+    httpStatus: 503
+    messageKey: assistant.database-unavailable
+    description: Database connectivity or transient failure on assistant routes.
+  WALLET_NOT_FOUND:
+    httpStatus: 404
+    messageKey: finance.wallet-not-found
+    description: Wallet absent or not owned by the authenticated user; indistinguishable responses.
+  CATEGORY_NOT_FOUND:
+    httpStatus: 404
+    messageKey: finance.category-not-found
+    description: Category absent or not owned by the authenticated user.
+  TRANSACTION_NOT_FOUND:
+    httpStatus: 404
+    messageKey: finance.transaction-not-found
+    description: Transaction absent or not owned by the authenticated user.
+  WALLET_INSUFFICIENT_FUNDS:
+    httpStatus: 409
+    messageKey: finance.insufficient-funds
+    description: Expense would make the wallet balance negative.
+  WALLET_BALANCE_LIMIT_EXCEEDED:
+    httpStatus: 409
+    messageKey: finance.balance-limit
+    description: Income would exceed NUMERIC(19,2) capacity.
+  TX_IDEMPOTENCY_CONFLICT:
+    httpStatus: 409
+    messageKey: finance.idempotency-conflict
+    description: The user has already committed this key with a different normalized payload.
+  FINANCE_DATABASE_UNAVAILABLE:
+    httpStatus: 503
+    messageKey: finance.database-unavailable
+    description: Connectivity, lock timeout or transient database failure on finance routes.
+  USER_EMAIL_ALREADY_EXISTS:
+    httpStatus: 409
+    messageKey: auth.email-exists
+    description: The normalized email is already registered.
+  AUTH_INVALID_CREDENTIALS:
+    httpStatus: 401
+    messageKey: auth.invalid-credentials
+    description: Uniform response for unknown user or incorrect password.
+  AUTH_UNAUTHENTICATED:
+    httpStatus: 401
+    messageKey: auth.unauthenticated
+    description: Missing, invalid or expired bearer token, or user no longer present.
+  AUTH_FORBIDDEN:
+    httpStatus: 403
+    messageKey: auth.forbidden
+    description: Authenticated principal is not allowed to access the resource.
+  AUTH_RATE_LIMITED:
+    httpStatus: 429
+    messageKey: auth.rate-limited
+    description: Authentication request limit or bounded limiter capacity reached.
+  AUTH_DATABASE_UNAVAILABLE:
+    httpStatus: 503
+    messageKey: auth.database-unavailable
+    description: Database connectivity or transient access failure in authentication.
+  VALIDATION_ERROR:
+    httpStatus: 400
+    messageKey: validation.failed
+    description: Invalid request, always accompanied by field/message details; never rejected values.

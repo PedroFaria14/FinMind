@@ -1,0 +1,42 @@
+<header class="page-heading">
+  <p class="eyebrow">CONTROLE FINANCEIRO MANUAL</p><h1>{{ title() }}</h1>
+  <p>{{ isWallet() ? 'Organize seus registros em carteiras virtuais. O saldo inicial é registrado como uma receita.' : 'Separe receitas e despesas em categorias próprias.' }}</p>
+</header>
+<div class="layout">
+  <section class="panel" aria-labelledby="create-title">
+    <h2 id="create-title">{{ isWallet() ? 'Nova carteira' : 'Nova categoria' }}</h2>
+    <form [formGroup]="form" (ngSubmit)="create()" novalidate [attr.aria-busy]="saving()">
+      <fieldset [disabled]="saving()">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Nome</mat-label><input matInput formControlName="name" required />
+          <mat-error>{{ form.controls.name.getError('server') || 'Informe um nome de 1 a 80 caracteres.' }}</mat-error>
+        </mat-form-field>
+        @if (!isWallet()) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Tipo da categoria</mat-label>
+            <select matNativeControl formControlName="type"><option value="EXPENSE">Despesa</option><option value="INCOME">Receita</option></select>
+          </mat-form-field>
+        }
+        <div class="error" role="alert">{{ error() }}</div>
+        <button mat-flat-button type="submit" [disabled]="saving()">{{ saving() ? 'Salvando…' : isWallet() ? 'Criar carteira' : 'Criar categoria' }}</button>
+      </fieldset>
+    </form>
+    <p class="success" role="status">{{ success() }}</p>
+  </section>
+  <section class="panel" aria-labelledby="list-title">
+    <h2 id="list-title">{{ isWallet() ? 'Suas carteiras' : 'Suas categorias' }}</h2>
+    @if (loading()) { <p role="status">Carregando…</p> }
+    @if (listError()) { <p class="error" role="alert">{{ listError() }}</p><button mat-button type="button" (click)="load(data()?.pagination?.page || 0)">Tentar novamente</button> }
+    @if (data(); as page) {
+      @if (!page.items.length && !loading()) { <p>Nenhum registro nesta página. Use o formulário para começar.</p> }
+      <ul class="records">
+        @for (item of page.items; track item.id) {
+          <li><div class="row"><strong>{{ item.name }}</strong>
+            @if (balance(item); as value) { <span class="amount">{{ value }}</span> } @else { <span>{{ typeLabel(item) }}</span> }
+          </div></li>
+        }
+      </ul>
+      <app-page-controls [meta]="page.pagination" [label]="title()" [disabled]="loading() || saving()" (pageChange)="load($event)" />
+    }
+  </section>
+</div>

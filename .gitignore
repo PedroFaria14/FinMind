@@ -1,0 +1,25 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+
+# Build artifacts
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+.playwright-mcp/
+.playwright-cli/
+.validation/
+
+# Editors and OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

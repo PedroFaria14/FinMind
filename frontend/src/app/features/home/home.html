@@ -1,0 +1,46 @@
+<section aria-labelledby="welcome-title" class="introduction">
+  <p class="eyebrow">ASSISTENTE DE FINANÇAS PESSOAIS</p>
+  <h1 id="welcome-title">Sua organização financeira começa com uma boa base.</h1>
+  <p class="lead">
+    O Lumora AI está em construção. Você já pode criar sua conta e acessar sua área pessoal.
+    Carteiras, categorias, lançamentos manuais e o assistente por texto e voz já estão disponíveis. No modo padrão, transcrição e MP3 são demonstrações simuladas.
+  </p>
+</section>
+
+<section class="connection-panel" aria-labelledby="connection-title">
+  <div>
+    <h2 id="connection-title">Conexão com o backend</h2>
+    <p>A verificação consulta a disponibilidade da API e sua conexão com o PostgreSQL.</p>
+    <div class="connection-status" role="status" aria-live="polite" aria-atomic="true">
+      @switch (connection()) {
+        @case ('idle') { <span>Conexão ainda não verificada.</span> }
+        @case ('checking') {
+          <mat-spinner diameter="20" aria-hidden="true" />
+          <span>Verificando conexão…</span>
+        }
+        @case ('available') { <span>Backend disponível e banco de dados acessível.</span> }
+        @case ('unavailable') {
+          <span>Backend indisponível. Verifique se a API e o PostgreSQL estão em execução.</span>
+        }
+      }
+    </div>
+  </div>
+  <button mat-flat-button type="button" (click)="checkConnection()"
+    [disabled]="connection() === 'checking'">
+    {{ connection() === 'unavailable' ? 'Tentar novamente' : 'Verificar conexão' }}
+  </button>
+</section>
+
+<section class="scope" aria-labelledby="scope-title">
+  <h2 id="scope-title">O que está disponível nesta etapa</h2>
+  <ul>
+    <li>Estrutura inicial da aplicação web.</li>
+    <li>Verificação de disponibilidade do backend.</li>
+    <li>Base de persistência, testes e integração contínua.</li>
+    <li>Cadastro, login e consulta autenticada do próprio perfil.</li>
+    <li>Carteiras, categorias, receitas, despesas e extrato manual.</li>
+    <li>Assistente por texto com consultas e propostas que exigem confirmação manual.</li>
+    <li>Gravação ou upload WAV, transcrição editável e resposta MP3 sem reprodução automática.</li>
+  </ul>
+  <p>Transferências e orçamentos ainda não estão disponíveis. Voz real requer configuração e consentimento para o provedor externo.</p>
+</section>

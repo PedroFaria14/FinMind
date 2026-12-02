@@ -1,0 +1,201 @@
+openapi: 3.1.0
+info:
+  title: Lumora AI — Text Assistant
+  version: 0.5.0
+  description: |
+    Single-intent commands, not persistent multi-turn model memory. MOCK is the default and is explicitly labeled.
+    OPENAI is opt-in, requires server credentials/model and explicit consent on each chat request.
+    Provider calls interpret intent only, outside DB transactions. Financial facts and replies are built from backend results.
+    No raw prompt or provider prose is retained in history. No tool can confirm or post a financial transaction.
+security: [{bearerAuth: []}]
+paths:
+  /api/assistant/chat:
+    post:
+      operationId: assistantChat
+      summary: Query financial facts or create an unconfirmed income/expense proposal
+      security: [{bearerAuth: []}]
+      description: |
+        A selected wallet is required for balances/proposals. A selected category or unambiguous exact category name
+        is required for proposals. Missing/ambiguous data yields NEEDS_CLARIFICATION, never an invented choice.
+        Dates are reference dates: TODAY/YESTERDAY/explicit ISO date, resolved at start-of-day in the supplied zone.
+        No automatic POST retry. Repeating a chat may create another proposal; each confirmation is explicit.
+        Default quota is 10 requests per user per minute, local to one process.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message, timeZone]
+              properties:
+                message: {type: string, minLength: 1, maxLength: 2000}
+                timeZone: {type: string, minLength: 1, maxLength: 80, examples: [America/Sao_Paulo]}
+                walletId: {type: string, format: uuid}
+                categoryId: {type: string, format: uuid}
+                referenceDate: {type: string, format: date}
+                providerConsent: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Answered, clarification required or proposal pending; never a financial write
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Command'}
+        '400': {$ref: './openapi.yaml#/components/responses/ValidationError'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './finance.openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/Limited'}
+        '502': {$ref: '#/components/responses/InvalidProvider'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: './finance.openapi.yaml#/components/responses/FrameworkError'}
+  /api/assistant/commands/{id}/confirm:
+    post:
+      operationId: confirmAssistantCommand
+      summary: Explicitly confirm an owned proposal without calling the provider
+      security: [{bearerAuth: []}]
+      description: |
+        Proposal validity is 600 seconds from creation. Confirmation rechecks ownership, category type, amount and funds.
+        Command lock, FinanceService.post, command state and minimal audit commit together.
+        A repeated successful confirmation returns the same transaction, even after the proposal's original expiry.
+        Request body is absent or an empty JSON object; changed amounts, owners or resource IDs are rejected.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Confirmed, including idempotent replay; transactionId is the real stored ledger ID
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Command'}
+        '400': {$ref: './openapi.yaml#/components/responses/ValidationError'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './finance.openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: Expired/not confirmable, insufficient funds, balance limit or idempotency conflict; no partial financial effect
+          content:
+            application/problem+json:
+              schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: './finance.openapi.yaml#/components/responses/FrameworkError'}
+  /api/assistant/history:
+    get:
+      operationId: assistantHistory
+      summary: Paginated minimal command history, mode and consent requirements
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: './finance.openapi.yaml#/components/parameters/Page'
+        - $ref: './finance.openapi.yaml#/components/parameters/Size'
+      responses:
+        '200':
+          description: Own commands only; no raw prompts, provider prose or historical query-result snapshots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pagination, mode, providerConsentRequired]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Command'}
+                  pagination: {$ref: './finance.openapi.yaml#/components/schemas/Pagination'}
+                  mode: {$ref: '#/components/schemas/Mode'}
+                  providerConsentRequired: {type: boolean}
+                  audio:
+                    type: object
+                    required: [transcriptionAvailable, speechAvailable, simulated]
+                    properties:
+                      transcriptionAvailable: {type: boolean}
+                      speechAvailable: {type: boolean}
+                      simulated: {type: boolean}
+        '400': {$ref: './openapi.yaml#/components/responses/ValidationError'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './finance.openapi.yaml#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+components:
+  securitySchemes:
+    bearerAuth: {$ref: './openapi.yaml#/components/securitySchemes/bearerAuth'}
+  responses:
+    NotFound:
+      description: Owned command, wallet or category not found; foreign IDs are indistinguishable
+      content:
+        application/problem+json:
+          schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}
+    Limited:
+      description: ASSISTANT_RATE_LIMITED
+      headers:
+        Retry-After:
+          schema: {type: integer, minimum: 1}
+      content:
+        application/problem+json:
+          schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}
+    InvalidProvider:
+      description: ASSISTANT_INVALID_RESPONSE; no arbitrary model text is presented as a financial result
+      content:
+        application/problem+json:
+          schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}
+    Unavailable:
+      description: ASSISTANT_PROVIDER_UNAVAILABLE or ASSISTANT_DATABASE_UNAVAILABLE
+      content:
+        application/problem+json:
+          schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}
+  schemas:
+    Mode: {type: string, enum: [MOCK, OPENAI]}
+    Proposal:
+      type: object
+      required: [walletId, walletName, categoryId, categoryName, type, amount, currency, referenceDate, occurredAt]
+      properties:
+        walletId: {type: string, format: uuid}
+        walletName: {type: string}
+        categoryId: {type: string, format: uuid}
+        categoryName: {type: string}
+        type: {$ref: './finance.openapi.yaml#/components/schemas/TransactionType'}
+        amount: {$ref: './finance.openapi.yaml#/components/schemas/Money'}
+        currency: {type: string, const: BRL}
+        referenceDate: {type: string, format: date}
+        occurredAt: {type: string, format: date-time}
+    Summary:
+      type: object
+      required: [total, count, currency, from, to]
+      properties:
+        total:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,35})\.[0-9]{2}$'
+          description: Exact aggregate, which may exceed a single wallet/entry limit
+        count: {type: integer, minimum: 0}
+        currency: {type: string, const: BRL}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+    Data:
+      type: object
+      description: Exactly one populated result for the selected read operation
+      additionalProperties: false
+      oneOf:
+        - required: [balance]
+        - required: [transactions]
+        - required: [summary]
+      properties:
+        balance: {$ref: './finance.openapi.yaml#/components/schemas/Wallet'}
+        transactions: {$ref: './finance.openapi.yaml#/components/schemas/TransactionPage'}
+        summary: {$ref: '#/components/schemas/Summary'}
+    Command:
+      type: object
+      required: [commandId, status, intent, mode, timeZone, message, createdAt]
+      properties:
+        commandId: {type: string, format: uuid}
+        status: {type: string, enum: [ANSWERED, NEEDS_CLARIFICATION, PENDING, CONFIRMED, EXPIRED]}
+        intent: {type: string, enum: [BALANCE, TRANSACTIONS, SUMMARY, PROPOSE_INCOME, PROPOSE_EXPENSE, CLARIFY]}
+        mode: {$ref: '#/components/schemas/Mode'}
+        timeZone: {type: string}
+        message: {type: string, description: 'Localized server template, never untrusted provider prose'}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        transactionId: {type: string, format: uuid}
+        proposal: {$ref: '#/components/schemas/Proposal'}
+        data: {$ref: '#/components/schemas/Data'}
+        speechAvailable:
+          type: boolean
+          description: Short-lived server template for this command/status is cached; use commandId for speech. History never recreates or extends the source. Audio reads the localized message, not the detailed financial card.

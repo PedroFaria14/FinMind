@@ -1,0 +1,111 @@
+openapi: 3.1.0
+info:
+  title: Lumora AI — Voice
+  version: 0.5.0
+  description: |
+    Audio operations never confirm financial writes. MOCK transcription is fixed, not real ASR;
+    MOCK MP3 is a fixed demonstration clip, not synthesis of the card's dynamic contents.
+    OPENAI audio is configured independently; missing audio models must not break existing text chat.
+    Raw audio and generated MP3 bytes are not persisted. Controlled speech text is cached in bounded
+    process memory for 300 seconds; restart, eviction or expiry removes speech availability.
+security: [{bearerAuth: []}]
+paths:
+  /api/assistant/transcriptions:
+    post:
+      operationId: transcribeAssistantAudio
+      summary: Transcribe a validated WAV into editable text, without sending chat or confirming anything
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio]
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                  description: RIFF/WAVE PCM format 1, 16000 Hz, one channel, 16 bits; 1..60 seconds of samples, max 2000000 file bytes
+                providerConsent:
+                  type: boolean
+                  default: false
+                  description: Explicit permission to send this audio to the external provider; mandatory in OPENAI mode
+      responses:
+        '200':
+          description: Editable transcript, no command/ledger mutation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transcript, mode, simulated]
+                properties:
+                  transcript: {type: string, minLength: 1, maxLength: 2000}
+                  mode: {$ref: './assistant.openapi.yaml#/components/schemas/Mode'}
+                  simulated: {type: boolean}
+        '400': {$ref: './openapi.yaml#/components/responses/ValidationError'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './finance.openapi.yaml#/components/responses/Forbidden'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/Unsupported'}
+        '429': {$ref: './assistant.openapi.yaml#/components/responses/Limited'}
+        '502': {$ref: './assistant.openapi.yaml#/components/responses/InvalidProvider'}
+        '503': {$ref: './assistant.openapi.yaml#/components/responses/Unavailable'}
+        default: {$ref: './finance.openapi.yaml#/components/responses/FrameworkError'}
+  /api/assistant/speech:
+    post:
+      operationId: synthesizeAssistantSpeech
+      summary: Generate audio from an owned, short-lived server-controlled reply reference
+      security: [{bearerAuth: []}]
+      description: |
+        No arbitrary client text is accepted. Source must belong to the current user and match the command's state.
+        Failure does not undo or repeat a previously confirmed transaction. No autoplay is implied.
+        Default audio quota is 6 requests per user per minute, independently for transcription and speech.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [commandId]
+              properties:
+                commandId: {type: string, format: uuid}
+                providerConsent: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Valid bounded MP3, Cache-Control no-store; MOCK content is explicitly a fixed demo
+          headers:
+            X-Assistant-Mode:
+              schema: {$ref: './assistant.openapi.yaml#/components/schemas/Mode'}
+            X-Audio-Simulated:
+              schema: {type: boolean}
+          content:
+            audio/mpeg:
+              schema: {type: string, format: binary}
+        '400': {$ref: './openapi.yaml#/components/responses/ValidationError'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './finance.openapi.yaml#/components/responses/Forbidden'}
+        '404':
+          description: ASSISTANT_SPEECH_NOT_FOUND; no disclosure of foreign command/source existence
+          content:
+            application/problem+json:
+              schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}
+        '429': {$ref: './assistant.openapi.yaml#/components/responses/Limited'}
+        '502': {$ref: './assistant.openapi.yaml#/components/responses/InvalidProvider'}
+        '503': {$ref: './assistant.openapi.yaml#/components/responses/Unavailable'}
+        default: {$ref: './finance.openapi.yaml#/components/responses/FrameworkError'}
+components:
+  securitySchemes:
+    bearerAuth: {$ref: './openapi.yaml#/components/securitySchemes/bearerAuth'}
+  responses:
+    TooLarge:
+      description: ASSISTANT_AUDIO_TOO_LARGE
+      content:
+        application/problem+json:
+          schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}
+    Unsupported:
+      description: ASSISTANT_AUDIO_UNSUPPORTED
+      content:
+        application/problem+json:
+          schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}

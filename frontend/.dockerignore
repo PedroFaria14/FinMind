@@ -1,0 +1,15 @@
+# Explicit build context: credentials, dependencies, test output and local files stay out.
+*
+!package.json
+!package-lock.json
+!angular.json
+!tsconfig*.json
+!public/
+!public/**
+!src/
+!src/**
+!nginx/
+!nginx/**
+**/.env*
+**/*.pem
+**/*.key

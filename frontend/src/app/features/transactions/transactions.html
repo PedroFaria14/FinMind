@@ -1,0 +1,69 @@
+<header class="page-heading"><p class="eyebrow">CONTROLE FINANCEIRO MANUAL</p><h1>Lançamentos e extrato</h1>
+  <p>Registre receitas e despesas em BRL. Datas usam o fuso deste dispositivo. Os registros não movimentam dinheiro real.</p>
+</header>
+<div class="layout">
+  <section class="panel" aria-labelledby="transaction-title">
+    <h2 id="transaction-title">Novo lançamento</h2>
+    <form [formGroup]="form" (ngSubmit)="create()" novalidate [attr.aria-busy]="saving()">
+      <fieldset [disabled]="saving()">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Tipo do lançamento</mat-label>
+          <select matNativeControl formControlName="type"><option value="EXPENSE">Despesa</option><option value="INCOME">Receita</option></select>
+        </mat-form-field>
+        <app-resource-picker kind="wallet" label="Carteira do lançamento" [value]="form.controls.walletId.value"
+          [disabled]="saving()" [error]="fieldError('walletId')" [refresh]="refreshWallets()" (valueChange)="select('walletId', $event)" />
+        <app-resource-picker kind="category" label="Categoria do lançamento" [type]="form.controls.type.value"
+          [value]="form.controls.categoryId.value" [disabled]="saving()" [error]="fieldError('categoryId')" (valueChange)="select('categoryId', $event)" />
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Valor em reais</mat-label>
+          <input matInput type="text" inputmode="decimal" formControlName="amount" placeholder="0,00" required />
+          <mat-hint>Valor positivo, até duas casas decimais. Aceita vírgula ou ponto.</mat-hint>
+          <mat-error>{{ form.controls.amount.getError('server') || 'Informe um valor positivo com até duas casas decimais.' }}</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Data e hora do lançamento</mat-label>
+          <input matInput type="datetime-local" step="1" formControlName="occurredAt" required />
+          <mat-error>{{ form.controls.occurredAt.getError('server') || 'Informe uma data e hora válidas.' }}</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Descrição (opcional)</mat-label>
+          <textarea matInput formControlName="description" rows="2"></textarea>
+          <mat-error>{{ form.controls.description.getError('server') || 'Use no máximo 280 caracteres.' }}</mat-error>
+        </mat-form-field>
+        <div class="error" role="alert">{{ error() }}</div>
+        <button mat-flat-button type="submit" [disabled]="saving()">{{ saving() ? 'Registrando…' : 'Registrar lançamento' }}</button>
+      </fieldset>
+    </form>
+    <p class="success" role="status">{{ success() }}</p>
+    <p class="muted">Se a conexão falhar, reenvie sem alterar os campos para reutilizar a mesma chave. Antes de editar os dados ou sair, confira o extrato: a operação pode já ter sido salva.</p>
+    <p class="muted">A data é uma referência do registro, não um agendamento. O saldo muda imediatamente após a confirmação pelo servidor.</p>
+  </section>
+  <section class="panel" aria-labelledby="statement-title">
+    <h2 id="statement-title">Seu extrato</h2>
+    <form class="filters" [formGroup]="filters" (ngSubmit)="applyFilters()" novalidate>
+      <app-resource-picker kind="wallet" label="Filtrar por carteira" [optional]="true" [value]="filters.controls.walletId.value"
+        [refresh]="refreshWallets()" (valueChange)="filters.controls.walletId.setValue($event)" />
+      <app-resource-picker kind="category" label="Filtrar por categoria" [optional]="true" [type]="filters.controls.type.value || undefined"
+        [value]="filters.controls.categoryId.value" (valueChange)="filters.controls.categoryId.setValue($event)" />
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Filtrar por tipo</mat-label>
+        <select matNativeControl formControlName="type"><option value="">Todos</option><option value="INCOME">Receitas</option><option value="EXPENSE">Despesas</option></select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>A partir de</mat-label><input matInput type="datetime-local" step="1" formControlName="from" /></mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Até (exclusivo)</mat-label><input matInput type="datetime-local" step="1" formControlName="to" /></mat-form-field>
+      <div class="wide row"><button mat-button type="submit" [disabled]="loading()">Aplicar filtros</button>
+        <button mat-button type="button" (click)="clearFilters()" [disabled]="loading()">Limpar filtros</button></div>
+      @if (filterError()) { <p class="error wide" role="alert">{{ filterError() }}</p> }
+    </form>
+    @if (loading()) { <p role="status">Carregando extrato…</p> }
+    @if (listError()) { <p class="error" role="alert">{{ listError() }}</p><button mat-button type="button" (click)="load(data()?.pagination?.page || 0)">Recarregar extrato</button> }
+    @if (data(); as page) {
+      @if (!loading() && !page.items.length) { <p>Nenhum lançamento nesta página para os filtros atuais.</p> }
+      <ul class="records">
+        @for (item of page.items; track item.id) {
+          <li><div class="row"><strong>{{ item.type === 'INCOME' ? 'Receita' : 'Despesa' }} · {{ item.categoryName }}</strong>
+            <span class="amount">{{ item.type === 'INCOME' ? '+' : '−' }} {{ formatMoney(item.amount) }}</span></div>
+            <p>{{ item.walletName }} · <time [attr.datetime]="item.occurredAt">{{ item.occurredAt | date:'dd/MM/yyyy HH:mm' }}</time></p>
+            @if (item.description) { <p>{{ item.description }}</p> }
+          </li>
+        }
+      </ul>
+      <app-page-controls [meta]="page.pagination" label="Extrato" [disabled]="loading()" (pageChange)="load($event)" />
+    }
+  </section>
+</div>

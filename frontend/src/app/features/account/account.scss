@@ -1,0 +1,10 @@
+.account-panel { max-width: 42rem; margin-inline: auto; padding: clamp(1rem, 4vw, 2rem); background: #fff; border: 1px solid #c5d5cc; border-radius: 1rem; }
+.eyebrow { color: #176545; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
+h1 { font-size: 2rem; margin-block: 1rem; }
+p, dd { line-height: 1.65; }
+dl { margin-block: 2rem; }
+dt { font-weight: 700; margin-top: 1rem; }
+dd { margin: 0.25rem 0 0; }
+.next-step { border-top: 1px solid #d8e1dc; padding-top: 1.5rem; }
+.session-note { color: #46594e; font-size: 0.875rem; }
+[role='alert'] { color: #9e2020; }

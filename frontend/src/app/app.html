@@ -1,0 +1,22 @@
+<a class="skip-link" href="#main-content">Pular para o conteúdo</a>
+<header class="app-header">
+  <a class="brand" routerLink="/" aria-label="Lumora AI — Início">Lumora <strong>AI</strong></a>
+  <span class="development-label">Em desenvolvimento · Etapa 5</span>
+  <nav aria-label="Navegação principal">
+    @if (auth.user()) {
+      <a mat-button routerLink="/wallets">Carteiras</a>
+      <a mat-button routerLink="/categories">Categorias</a>
+      <a mat-button routerLink="/transactions">Extrato</a>
+      <a mat-button routerLink="/assistant">Assistente</a>
+      <a mat-button routerLink="/account">Minha conta</a>
+      <button mat-button type="button" (click)="auth.logout()">Sair</button>
+    } @else {
+      <a mat-button routerLink="/login">Entrar</a>
+      <a mat-flat-button routerLink="/register">Criar conta</a>
+    }
+  </nav>
+</header>
+<main id="main-content" tabindex="-1">
+  <router-outlet />
+</main>
+<footer>Controle financeiro pessoal simulado. Nenhuma movimentação de dinheiro real.</footer>

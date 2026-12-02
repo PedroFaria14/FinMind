@@ -1,0 +1,20 @@
+.auth-panel {
+  width: min(100%, 30rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  background: #fff;
+  border: 1px solid #c5d5cc;
+  border-radius: 1rem;
+}
+.eyebrow { color: #176545; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
+h1 { font-size: clamp(1.75rem, 5vw, 2.25rem); margin-block: 1rem; }
+p { line-height: 1.6; }
+form { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1.75rem; }
+mat-form-field { width: 100%; min-width: 0; }
+.password-toggle { align-self: flex-start; margin-bottom: 0.25rem; }
+button { min-height: 44px; }
+.error-summary { color: #9e2020; line-height: 1.5; }
+.error-summary:empty { display: none; }
+.notice { padding: 0.75rem; border-left: 3px solid #176545; background: #eff7f2; }
+.session-note { font-size: 0.875rem; color: #46594e; margin-top: 1.5rem; }
+.alternate a { display: inline-block; padding: 0.5rem 0.25rem; }

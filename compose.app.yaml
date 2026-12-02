@@ -1,0 +1,70 @@
+# Independent full-stack configuration. compose.yaml remains PostgreSQL-only for native development.
+name: lumora-app
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-lumora}
+      POSTGRES_USER: ${POSTGRES_USER:-lumora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or the environment}
+    volumes:
+      - app_postgres_data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    mem_limit: 256m
+
+  backend:
+    build: ./backend
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8080"
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-lumora}
+      DB_USERNAME: ${POSTGRES_USER:-lumora}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or the environment}
+      # PostgreSQL's "$user",public search_path changes once V1 creates the lumora schema.
+      # Keep migration history where it was created on the first empty-database startup.
+      SPRING_FLYWAY_DEFAULT_SCHEMA: public
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Generate and set JWT_SECRET_BASE64 before starting the app}
+      LUMORA_ASSISTANT_MODE: ${LUMORA_ASSISTANT_MODE:-MOCK}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-}
+      OPENAI_SPEECH_MODEL: ${OPENAI_SPEECH_MODEL:-}
+      OPENAI_SPEECH_VOICE: ${OPENAI_SPEECH_VOICE:-}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [database, application]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 768m
+    init: true
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8088}:8080"
+    depends_on:
+      backend: {condition: service_healthy}
+    networks: [application]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+
+networks:
+  database: {internal: true}
+  application:
+
+volumes:
+  app_postgres_data:
