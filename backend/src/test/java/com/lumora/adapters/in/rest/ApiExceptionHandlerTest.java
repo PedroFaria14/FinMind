@@ -4,6 +4,9 @@ import com.lumora.infrastructure.config.WebConfiguration;
 import com.lumora.infrastructure.config.CorrelationIdFilter;
 import org.slf4j.MDC;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -125,9 +128,62 @@ class ApiExceptionHandlerTest {
                 .andExpect(content().string(not(containsString("database-password"))));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"57P01", "57P02", "57P03", "08000", "08001", "08003", "08006", "08007", "08P01"})
+    void wrappedJpaConnectionFailuresUseTheOwnedRouteDatabaseCode(String state) throws Exception {
+        var routes = java.util.Map.of("/api/assistant/test-jpa-failure", "ASSISTANT_DATABASE_UNAVAILABLE",
+                "/api/wallets/test-jpa-failure", "FINANCE_DATABASE_UNAVAILABLE", "/api/auth/test-jpa-failure", "AUTH_DATABASE_UNAVAILABLE");
+        for (var route : routes.entrySet()) {
+            mvc.perform(get(route.getKey()).param("state", state).header("Accept-Language", "en")
+                            .header("X-Correlation-ID", "jpa-outage-probe"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value(route.getValue()))
+                    .andExpect(jsonPath("$.status").value(503))
+                    .andExpect(jsonPath("$.type").value("about:blank"))
+                    .andExpect(header().string("X-Correlation-ID", "jpa-outage-probe"))
+                    .andExpect(content().string(not(containsString("database-password"))))
+                    .andExpect(content().string(not(containsString("private-sql-marker"))))
+                    .andExpect(content().string(not(containsString("select secret"))));
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"23505", "42601", "28000", "57014", "XX000", "08", "57P04"})
+    void wrappedJpaErrorsWithoutAConnectivityStateRemainInternalErrors(String state) throws Exception {
+        var request = get("/api/assistant/test-jpa-failure");
+        if (state != null) request.param("state", state);
+        mvc.perform(request).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.code").doesNotExist())
+                .andExpect(content().string(not(containsString("database-password"))))
+                .andExpect(content().string(not(containsString("select secret"))));
+    }
+
+    @Test
+    void aJpaFailureWithoutSqlCauseCannotBeMisclassifiedByItsMessage() throws Exception {
+        mvc.perform(get("/api/assistant/test-jpa-no-sql"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").doesNotExist())
+                .andExpect(content().string(not(containsString("database-password"))));
+    }
+
     // Test-only controller; no diagnostic failure endpoint is shipped in production.
     @RestController
     static class ProbeController {
+        @GetMapping({"/api/assistant/test-jpa-failure", "/api/wallets/test-jpa-failure", "/api/auth/test-jpa-failure"})
+        String wrappedJpaFailure(@org.springframework.web.bind.annotation.RequestParam(required = false) String state) {
+            var sql = new java.sql.SQLException("57P01 database-password", state);
+            throw new org.springframework.orm.jpa.JpaSystemException(
+                    new org.hibernate.exception.GenericJDBCException("private-sql-marker", sql, "select secret"));
+        }
+
+        @GetMapping("/api/assistant/test-jpa-no-sql")
+        String jpaWithoutSqlCause() {
+            throw new org.springframework.orm.jpa.JpaSystemException(new IllegalStateException("57P01 database-password"));
+        }
+
         @GetMapping("/test/failure")
         String fail() {
             throw new IllegalStateException("database-password must never reach the client");

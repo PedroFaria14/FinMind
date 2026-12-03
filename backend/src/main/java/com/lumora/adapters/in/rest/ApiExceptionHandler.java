@@ -1,6 +1,7 @@
 package com.lumora.adapters.in.rest;
 
 import java.util.List;
+import java.sql.SQLException;
 import com.lumora.application.auth.AuthFailure;
 import com.lumora.domain.finance.FinanceFailure;
 import com.lumora.domain.assistant.AssistantFailure;
@@ -16,6 +17,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -118,6 +120,26 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         LOG.error("Database dependency unavailable [code={}, exceptionType={}]", error.name(), exception.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(problems.error(error, LocaleContextHolder.getLocale()));
+    }
+
+    @ExceptionHandler(JpaSystemException.class)
+    ResponseEntity<Object> handleJpaFailure(JpaSystemException exception, HttpServletRequest request, WebRequest webRequest) {
+        if (hasConnectionFailure(exception)) return handleDatabaseUnavailable(exception, request);
+        return handleUnexpectedException(exception, webRequest);
+    }
+
+    private static boolean hasConnectionFailure(Throwable exception) {
+        // Hibernate can wrap a terminated established connection as GenericJDBCException.
+        // Inspect typed SQL states, never message text; bound traversal even for cyclic causes.
+        Throwable cause = exception;
+        for (int depth = 0; cause != null && depth < 32; depth++, cause = cause.getCause()) {
+            if (cause instanceof SQLException sql) {
+                String state = sql.getSQLState();
+                if (state != null && (state.length() == 5 && state.startsWith("08")
+                        || state.equals("57P01") || state.equals("57P02") || state.equals("57P03"))) return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(FinanceFailure.class)

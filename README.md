@@ -49,6 +49,11 @@ locais gratuitos, não uma assinatura comercial. [Entrega](Docs/etapa-12.md),
 [triagem](Docs/security/triagem-high-2026-12-03.md) e
 [review](Docs/security/review-migracao-2026-12-03.md).
 
+**Etapa 13 — correção do smoke remoto:** uma queda PostgreSQL encapsulada por JPA
+retornava 500 em vez do 503 contratado. O mapeamento foi corrigido com regressões
+positivas/negativas; **106 unitários + 56 IT** e smoke Docker passaram localmente,
+sem flexibilizar a expectativa do teste. [Diagnóstico e validação](Docs/etapa-13.md).
+
 ## O que já existe
 
 - Backend Java com Spring Boot, JPA, PostgreSQL e Flyway.
@@ -550,6 +555,7 @@ Docs/
   etapa-10.md                  Decisão VEX sob Verificador, finding bruto preservado e quatro bloqueios Spring
   etapa-11.md                  Migração Boot/AI/Jackson, regressão completa e gate crítico local PASS
   etapa-12.md                  Triagem dos HIGH, correções do review e preparação da publicação
+  etapa-13.md                  Correção do 500/503 em falhas JPA de conexão PostgreSQL
 .github/workflows/ci.yml
 compose.yaml
 compose.app.yaml
