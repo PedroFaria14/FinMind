@@ -23,8 +23,31 @@ PostgreSQL em Docker, preservando o desenvolvimento nativo. Guia e limites:
 **Etapa 7 — qualidade:** E2E Playwright versionado e scan Trivy integrados ao CI.
 O primeiro scan encontrou vinte ocorrências críticas. Na **etapa 8**, Nginx,
 PostgreSQL 17 e Tomcat foram atualizados e o novo scan reduziu o total para **cinco**.
-O gate continua **FAIL**, sem aprovação de segurança/release. Estado atual:
+O gate dessa etapa ficou **FAIL**, sem aprovação de segurança/release. Histórico dessas correções:
 [Docs/etapa-8.md](Docs/etapa-8.md); histórico do gate: [Docs/etapa-7.md](Docs/etapa-7.md).
+
+**Etapa 9 — VEX em rascunho:** evidências de não aplicabilidade do caso gosu foram
+registradas com escopo exato, validade e validação. O rascunho foi preservado como
+`under_investigation`, sem aprovação/assinatura e não é consumido pelo gate.
+Guia: [Docs/etapa-9.md](Docs/etapa-9.md).
+
+**Etapa 10 — decisão local sob o alias Verificador:** o scan daquela etapa preservou os **cinco
+críticos brutos**, classificou somente o caso exato gosu como não aplicável pela VEX
+aprovada e manteve **quatro críticos Spring bloqueando o gate**. Não há assinatura,
+identidade pessoal verificada ou aprovação de release. [Detalhes](Docs/etapa-10.md).
+
+**Etapa 11 — migração coordenada e gate local PASS:** Spring Boot 4.1.3, Framework
+7.0.11 e Spring AI 2.0.2 substituem a stack anterior. A regressão completa passou;
+o scan de 03/12/2026 registrou **1 crítico bruto**, o caso exato gosu classificado
+pela VEX já aprovada, e **0 críticos efetivos**. Restam findings HIGH; não é aprovação
+para produção nem execução nova do CI remoto. [Evidências e limites](Docs/etapa-11.md).
+
+**Etapa 12 — triagem e review:** os 52 HIGH foram classificados sem exclusões;
+dois findings do review do SDK foram corrigidos e a regressão passou com **309 testes**.
+O novo scan local mantém 0 críticos efetivos e os mesmos 52 HIGH. VEX usa arquivos
+locais gratuitos, não uma assinatura comercial. [Entrega](Docs/etapa-12.md),
+[triagem](Docs/security/triagem-high-2026-12-03.md) e
+[review](Docs/security/review-migracao-2026-12-03.md).
 
 ## O que já existe
 
@@ -52,22 +75,25 @@ O gate continua **FAIL**, sem aprovação de segurança/release. Estado atual:
 | Ferramenta | Versão selecionada |
 |---|---|
 | JDK | 21 |
-| Spring Boot | 3.5.16 |
-| Tomcat embarcado | 10.1.59 — patch de segurança, mantendo a linha 10.1 |
-| Spring AI | 1.1.8 — ChatClient, tool calling e adapter OpenAI; MOCK padrão |
+| Spring Boot | 4.1.3 |
+| Spring Framework | 7.0.11 — gerenciado pelo BOM do Boot |
+| Tomcat embarcado | 11.0.27 — gerenciado pelo BOM do Boot |
+| Spring AI | 2.0.2 — ChatClient, tool calling e SDK oficial OpenAI; MOCK padrão |
+| Jackson | 3.1.8 na API; Jackson 2.21.8 transitivo do SDK OpenAI |
 | Maven | 3.9.11 pelo Wrapper oficial 3.3.4 |
 | Angular / Angular Material | 22.3.0 |
 | Node.js | Linha 24, mínimo 24.15.0; validado com 24.18.0 |
 | npm | Linha 11; validado com 11.16.0 |
 | PostgreSQL | 17.12, imagem Alpine 3.24 fixada por digest |
 | Nginx (Docker) | 1.30.8-alpine, fixado por digest |
-| Testcontainers | 2.0.2 |
+| Testcontainers | 2.0.5 — gerenciado pelo BOM do Boot |
 
 Docker Desktop precisa estar aberto com **Linux containers** e Engine disponível.
 Não é necessário instalar Maven globalmente. A primeira execução requer internet
 para baixar dependências e imagens. Não é necessária chave OpenAI.
 
-Spring Boot 3.5.x foi combinado com Spring AI 1.1.x conforme a matriz oficial.
+Spring Boot 4.1.3 e Spring AI 2.0.2 foram migrados em conjunto, sem forçar módulos
+Framework 7 numa aplicação Boot 3. As versões correlatas seguem os BOMs.
 O adapter OpenAI foi compilado e testado com HTTP local simulado, incluindo o fluxo real
 de tool calling do SDK. Isso **não comprova execução contra um modelo da API real**.
 
@@ -361,7 +387,7 @@ Mais detalhes e evidências em [Docs/etapa-5.md](Docs/etapa-5.md).
 
 **Os testes desta entrega não chamaram a API real nem geraram cobrança.** Um teste real requer chave/modelo válidos,
 autorização e dados fictícios, e permanece pendente. A confirmação de uma proposta já criada não chama a IA.
-Não reative logging de conteúdo de `org.springframework.ai`: ele foi desabilitado porque o SDK pode registrar o prompt
+Não reative logging de conteúdo de `org.springframework.ai` ou `com.openai`: foi desabilitado porque o SDK pode registrar o prompt
 em certos erros. Os logs próprios registram somente modo, intenção/status, duração, código e correlação.
 
 ## Testes e build
@@ -428,8 +454,10 @@ node tools/image-scan.mjs
 ```
 
 O scanner não usa login Scout nem monta Docker socket. Precisa de internet/espaço
-para bases CVE/Java; relatórios ficam em `.validation/security/`. **Atualmente o scan
-retorna falha por cinco ocorrências críticas reportadas**, não deve ser ignorado para deixar o CI verde.
+para bases CVE/Java; relatórios ficam em `.validation/security/`. **O último scan local
+retornou PASS com 1 crítico bruto, somente o caso gosu classificado pela VEX aprovada,
+e 0 críticos efetivos**. O gate bruto continua FAIL. Os HIGH permanecem visíveis;
+não ignore o gate nem amplie a VEX para deixar o CI verde.
 
 Smoke específico da atualização do banco e restauração de backup, somente com dados
 descartáveis, na raiz:
@@ -437,6 +465,25 @@ descartáveis, na raiz:
 ```powershell
 node tools/postgres-upgrade-smoke.mjs
 ```
+
+Validação do rascunho VEX (não aprova segurança nem dispensa CVEs):
+
+```powershell
+node tools/validate-vex.mjs
+node --test tools/validate-vex.test.mjs tools/image-scan-gate.test.mjs
+```
+
+`VALID_DRAFT` significa consistência documental, com `gateEligible=false`.
+O rascunho continua recusando `--for-gate`. Para a decisão local aprovada e sua política:
+
+```powershell
+node tools/vex-policy.mjs
+node --test tools/validate-vex.test.mjs tools/image-scan-gate.test.mjs tools/vex-policy.test.mjs
+```
+
+O scan da etapa 11 mantém um crítico bruto, um não aplicável aprovado e zero
+bloqueantes críticos. A validade da VEX permanece **2027-01-01T20:47:13.229Z**, sem
+renovação automática. Detalhes em [Docs/security/vex/README.md](Docs/security/vex/README.md).
 
 ## Variáveis de ambiente
 
@@ -499,6 +546,10 @@ Docs/
   etapa-6.md                   Containers, proxy, health, persistência e validação do empacotamento
   etapa-7.md                   E2E versionado, scan e bloqueio crítico com plano de remediação
   etapa-8.md                   Correções compatíveis, upgrade/restore PostgreSQL e cinco críticos restantes
+  etapa-9.md                   VEX em rascunho, evidências, validade e validação sem exceção ativa
+  etapa-10.md                  Decisão VEX sob Verificador, finding bruto preservado e quatro bloqueios Spring
+  etapa-11.md                  Migração Boot/AI/Jackson, regressão completa e gate crítico local PASS
+  etapa-12.md                  Triagem dos HIGH, correções do review e preparação da publicação
 .github/workflows/ci.yml
 compose.yaml
 compose.app.yaml
@@ -526,10 +577,10 @@ tools/postgres-upgrade-smoke.mjs
 - O proxy Angular só existe durante `npm start`; `compose.app.yaml` utiliza o proxy Nginx incluído.
 - O full-stack fixa o histórico Flyway em `public` para sobreviver ao schema criado por V1;
   veja o diagnóstico e os cuidados com bancos existentes em `Docs/etapa-6.md`.
-- Hardening básico de containers foi validado. Na etapa 7, Trivy concluiu o scan sem
-  login Scout e reportou críticos; a etapa 8 reduziu vinte ocorrências para cinco:
-  gate FAIL, remediação pendente em Spring e no gosu PostgreSQL. Não considerar
-  testes funcionais passando como certificação de segurança/produção.
+- Hardening básico de containers foi validado. Após a migração da etapa 11, Trivy
+  registra um crítico bruto gosu, classificado especificamente pela VEX da etapa 10,
+  e zero críticos efetivos. Permanecem 13 HIGH no frontend e 39 HIGH no PostgreSQL
+  no scan registrado. PASS nesse gate crítico não é certificação de segurança/produção.
 - Licença do projeto ainda pendente de decisão. Não foi atribuída uma licença por suposição.
 
 ## Referências
@@ -538,5 +589,5 @@ Inspirado no [módulo Spring AI da DIO](https://github.com/digitalinnovationone/
 Esta entrega foi estruturada independentemente, com Maven e Angular; não reproduz nem
 declara executado o projeto Gradle original.
 
-- [Compatibilidade Spring AI 1.1 / Spring Boot](https://docs.spring.io/spring-ai/reference/1.1/getting-started.html)
+- [Spring AI — início e compatibilidade](https://docs.spring.io/spring-ai/reference/getting-started.html)
 - [Compatibilidade Angular / Node / TypeScript](https://angular.dev/reference/versions)
