@@ -50,8 +50,8 @@ locais gratuitos, não uma assinatura comercial. [Entrega](Docs/etapa-12.md),
 [review](Docs/security/review-migracao-2026-12-03.md).
 
 **Etapa 13 — correção do smoke remoto:** uma queda PostgreSQL encapsulada por JPA
-retornava 500 em vez do 503 contratado. O mapeamento foi corrigido com regressões
-positivas/negativas; **106 unitários + 56 IT** e smoke Docker passaram localmente,
+retornava 500 em vez do 503 contratado. O mapeamento foi corrigido, incluindo a
+falha de rollback que perde o SQLSTATE; **113 unitários + 57 IT** passaram localmente,
 sem flexibilizar a expectativa do teste. [Diagnóstico e validação](Docs/etapa-13.md).
 
 ## O que já existe

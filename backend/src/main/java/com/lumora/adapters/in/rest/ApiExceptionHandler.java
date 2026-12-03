@@ -133,6 +133,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         // Inspect typed SQL states, never message text; bound traversal even for cyclic causes.
         Throwable cause = exception;
         for (int depth = 0; cause != null && depth < 32; depth++, cause = cause.getCause()) {
+            // A failed Hibernate rollback may replace the original driver exception:
+            // Hikari reports its already-closed connection as SQLException with no state.
+            if (cause instanceof org.hibernate.TransactionException && cause.getCause() instanceof SQLException sql
+                    && (sql.getSQLState() == null || sql.getSQLState().isEmpty())) return true;
             if (cause instanceof SQLException sql) {
                 String state = sql.getSQLState();
                 if (state != null && (state.length() == 5 && state.startsWith("08")

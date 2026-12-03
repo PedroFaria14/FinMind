@@ -169,6 +169,23 @@ class ApiExceptionHandlerTest {
                 .andExpect(content().string(not(containsString("database-password"))));
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    void jdbcTransactionFailureWithoutStateIsAResourceFailure(String state) throws Exception {
+        var request = get("/api/assistant/test-jpa-transaction");
+        if (state != null) request.param("state", state);
+        mvc.perform(request).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("ASSISTANT_DATABASE_UNAVAILABLE"))
+                .andExpect(content().string(not(containsString("database-password"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"23505", "42601", "28000", "57014", "XX000"})
+    void transactionFailureWithKnownNonConnectionSqlStateRemains500(String state) throws Exception {
+        mvc.perform(get("/api/assistant/test-jpa-transaction").param("state", state))
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").doesNotExist());
+    }
+
     // Test-only controller; no diagnostic failure endpoint is shipped in production.
     @RestController
     static class ProbeController {
@@ -182,6 +199,12 @@ class ApiExceptionHandlerTest {
         @GetMapping("/api/assistant/test-jpa-no-sql")
         String jpaWithoutSqlCause() {
             throw new org.springframework.orm.jpa.JpaSystemException(new IllegalStateException("57P01 database-password"));
+        }
+
+        @GetMapping("/api/assistant/test-jpa-transaction")
+        String jdbcTransactionFailure(@org.springframework.web.bind.annotation.RequestParam(required = false) String state) {
+            throw new org.springframework.orm.jpa.JpaSystemException(new org.hibernate.TransactionException(
+                    "private-transaction-marker", new java.sql.SQLException("database-password", state)));
         }
 
         @GetMapping("/test/failure")

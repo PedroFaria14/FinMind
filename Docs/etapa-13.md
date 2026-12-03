@@ -25,8 +25,11 @@ atribuiu a falha ao cadastro, ao Nginx ou à VEX, nem se alterou o smoke para ac
   encaminhados ao handler de indisponibilidade já existente.
 - A rota determina `ASSISTANT_DATABASE_UNAVAILABLE`, `FINANCE_DATABASE_UNAVAILABLE`
   ou `AUTH_DATABASE_UNAVAILABLE`, todos **503** e já presentes no catálogo.
-- Demais estados, ausência de estado/causa SQL e mensagens que apenas mencionem
-  esses códigos continuam no tratamento genérico **500**. Não se classifica por
+- Falha JDBC transacional tipada (`TransactionException` com causa `SQLException`
+  sem estado) também é falha de recurso **503**: o rollback pode substituir a
+  exceção original de conexão por esse encapsulamento, como comprovado abaixo.
+- Demais estados conhecidos, ausência de causa SQL e exceção JPA genérica com
+  SQLSTATE ausente continuam no tratamento **500**. Não se classifica por
   texto da exceção nem se converte todo erro JPA em indisponibilidade.
 - Mantidos ProblemDetail, i18n, correlação e sanitização: a resposta não recebe
   SQL, senha, stack ou mensagem interna.
@@ -51,11 +54,43 @@ O limite de travessia evita laços ilimitados em cadeias excepcionais malformada
 positivos falhando por `503 esperado / 500 recebido`. Os negativos passaram.
 Após o patch, os mesmos 28 passaram sem mudar suas expectativas.
 
-`mvnw.cmd -B -Pintegration clean verify`: **106 unitários + 56 IT PostgreSQL**,
+Primeiro incremento (`3cf5f9e`): `mvnw.cmd -B -Pintegration clean verify`,
+**106 unitários + 56 IT PostgreSQL**,
 sem falhas, erros ou skips. `node tools/container-smoke.mjs`: **PASS**, incluindo
 parada real do banco, resposta 503 e código `ASSISTANT_DATABASE_UNAVAILABLE`.
 Não se reexecutou localmente o frontend nem um novo scan para este pequeno patch;
 o novo workflow publicado executará todas as suítes e o scan do novo artefato.
+
+### Refinamento após o segundo run remoto
+
+O run [47113116298](https://github.com/PedroFaria14/FinMind/actions/runs/47113116298)
+do commit `3cf5f9e` ainda falhou no mesmo smoke. Portanto, a correção apenas por
+SQLSTATE não foi suficiente, apesar das regressões unitárias e smoke local verdes.
+
+Foi adicionada `DatabaseOutageIT`, com PostgreSQL real descartável. Um spy na borda
+DataSource retorna a conexão real e permite encerrar **somente o backend PID dessa
+conexão**, usando `pg_terminate_backend`, imediatamente antes do primeiro prepare.
+Não se mockam a SQLException, o repository, a transação ou a consulta JPA. O banco
+continua ativo, permitindo verificar também que o pool se recupera na chamada seguinte.
+
+Esse teste reproduziu determinísticamente **500 em vez de 503**, revelando a cadeia
+efetiva recebida pelo advice:
+
+```text
+JpaSystemException → Hibernate TransactionException → SQLException[SQLState=null]
+```
+
+A SQLException original com 57P01 aparece no log da consulta, mas o rollback de
+Hibernate/Hikari sobre a conexão encerrada a substitui antes do advice. O segundo
+ajuste reconhece essa falha JDBC transacional tipada como falha de recurso, sem
+analisar mensagens. Uma SQLException genérica sem estado, fora desse contexto,
+continua 500, assim como estados conhecidos de integridade/sintaxe/autenticação.
+
+Após o refinamento, build limpo completo passou com **113 unitários + 57 IT**.
+O novo teste real verifica 503/código sanitizado e uma consulta autenticada posterior
+com 200; não usa retry, espera artificial ou alteração do smoke para aceitar 500.
+Há ainda 7 casos MVC adicionais para falha transacional sem estado e estados
+conhecidos que devem continuar 500. São 35 testes MVC ao todo.
 
 ## Publicação e limites
 
