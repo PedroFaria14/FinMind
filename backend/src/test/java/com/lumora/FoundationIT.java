@@ -58,7 +58,7 @@ class FoundationIT {
     @Test
     void appliesAndValidatesMigrationAgainstPostgresql() {
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
         assertThat(jdbc.queryForObject(
                 "select count(*) from information_schema.schemata where schema_name = 'lumora'",
                 Integer.class)).isEqualTo(1);

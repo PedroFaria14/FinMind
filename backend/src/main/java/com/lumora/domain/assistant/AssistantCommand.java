@@ -9,7 +9,7 @@ import com.lumora.domain.finance.TransactionType;
 public record AssistantCommand(UUID id, UUID owner, AssistantIntent.Action intent, Status status, Mode mode,
         String timeZone, String messageKey, Instant createdAt, Instant expiresAt, Proposal proposal, UUID transactionId) {
     public enum Status { ANSWERED, NEEDS_CLARIFICATION, PENDING, CONFIRMED, EXPIRED }
-    public enum Mode { MOCK, OPENAI }
+    public enum Mode { MOCK, OPENAI, GEMINI }
     public record Proposal(UUID walletId, String walletName, UUID categoryId, String categoryName,
                            TransactionType type, Money amount, LocalDate referenceDate, Instant occurredAt) {
         @Override public String toString() { return "Proposal[redacted]"; }

@@ -8,13 +8,18 @@ Abra essa pasta no editor e use-a como raiz dos comandos deste guia. Ela contém
 `backend/`, `frontend/`, `Docs/` e o repositório Git com remote `origin`.
 O `.git` da pasta externa foi preservado, mas não é o repositório deste código.
 
-**Entrega atual: etapa 5 — assistente por texto e voz.** Cadastro, login, carteiras,
+**Entrega atual: etapa 15 — assistente por texto e voz com Gemini configurável.** Cadastro, login, carteiras,
 categorias, receitas, despesas, extrato, transcrição editável e resposta MP3 com confirmação financeira manual disponíveis.
-O modo padrão é simulado; há adapter OpenAI opt-in, ainda sem teste contra a API real.
+O modo padrão é simulado; há adapters Gemini e OpenAI opt-in, ainda sem teste contra APIs reais.
 Nenhuma movimentação de dinheiro real.
 
 Em MOCK, a transcrição e o clipe MP3 são fixos e explicitamente simulados, não ASR/TTS reais.
 Estado, limites e validações: [Docs/etapa-5.md](Docs/etapa-5.md).
+
+**Estado de segurança atual:** imagens corrigidas com zero HIGH e CRITICAL no scan
+bruto, sem VEX ativa. O gate bloqueia ambas as severidades. Configuração Gemini,
+V5, WAV/MP3 e resultados: [Docs/etapa-15.md](Docs/etapa-15.md). As etapas abaixo
+registram o histórico; suas contagens/exceções anteriores não são o estado atual.
 
 **Empacotamento entregue na etapa 6:** execução completa com Angular/Nginx, Java e
 PostgreSQL em Docker, preservando o desenvolvimento nativo. Guia e limites:
@@ -93,8 +98,8 @@ removidas. Scan local PASS sem mudanças na VEX/gate. [Detalhes](Docs/etapa-14.m
 | Angular / Angular Material | 22.3.0 |
 | Node.js | Linha 24, mínimo 24.15.0; validado com 24.18.0 |
 | npm | Linha 11; validado com 11.16.0 |
-| PostgreSQL | 17.12, imagem Alpine 3.24 fixada por digest |
-| Nginx (Docker) | 1.30.8-alpine, fixado por digest |
+| PostgreSQL | 17.12 derivado de base fixada; bibliotecas corrigidas e gosu recompilado com Go 1.27.3 |
+| Nginx (Docker) | 1.30.8-alpine de base fixada, com patches Alpine explícitos |
 | Testcontainers | 2.0.5 — gerenciado pelo BOM do Boot |
 
 Docker Desktop precisa estar aberto com **Linux containers** e Engine disponível.
@@ -150,7 +155,7 @@ Não publique esse arquivo.
 
 ```powershell
 docker info
-docker compose up -d --wait postgres
+docker compose up --build -d --wait postgres
 ```
 
 O arquivo `compose.yaml` continua subindo **somente PostgreSQL**, em `127.0.0.1:5432`.
@@ -174,7 +179,7 @@ A JVM **não carrega o `.env` da raiz automaticamente**. O valor exportado em
 tokens assinados com a chave anterior deixam de funcionar. Para reutilizá-la em desenvolvimento,
 guarde-a de forma segura fora do Git; não use o placeholder do exemplo como chave.
 
-O backend inicia em `http://127.0.0.1:8080`. Flyway aplica V1/V2/V3/V4 conforme o histórico existente;
+O backend inicia em `http://127.0.0.1:8080`. Flyway aplica V1–V5 conforme o histórico existente;
 se o banco não estiver acessível, a aplicação falha na inicialização em vez de
 simular persistência ou trocar silenciosamente para H2.
 
@@ -350,6 +355,13 @@ a prosa do provedor ou snapshots dos valores de consultas. As últimas 20 respos
 
 #### OpenAI opcional — ativação explícita e possível cobrança
 
+Para Gemini, opção nova para chat/transcrição/fala, veja [configuração da etapa 15](Docs/etapa-15.md#configuração).
+O `.env.example` já inclui `GEMINI_API_KEY`, `GEMINI_MODEL`,
+`GEMINI_TRANSCRIPTION_MODEL`, `GEMINI_SPEECH_MODEL` e `GEMINI_SPEECH_VOICE`.
+Preencha somente seu `.env`, depois altere `LUMORA_ASSISTANT_MODE=MOCK` para
+`GEMINI`. Compose o carrega; execução nativa exige exportar essas variáveis no
+terminal/IDE. Não haverá chamada real enquanto permanecer em MOCK.
+
 No terminal do backend, além de `DB_PASSWORD` e `JWT_SECRET_BASE64`:
 
 ```powershell
@@ -463,10 +475,9 @@ node tools/image-scan.mjs
 ```
 
 O scanner não usa login Scout nem monta Docker socket. Precisa de internet/espaço
-para bases CVE/Java; relatórios ficam em `.validation/security/`. **O último scan local
-retornou PASS com 1 crítico bruto, somente o caso gosu classificado pela VEX aprovada,
-e 0 críticos efetivos**. O gate bruto continua FAIL. Os HIGH permanecem visíveis;
-não ignore o gate nem amplie a VEX para deixar o CI verde.
+para bases CVE/Java; relatórios ficam em `.validation/security/`. **O scan atual
+retornou PASS com zero HIGH e CRITICAL brutos, sem VEX ativa**. LOW/MEDIUM/UNKNOWN
+permanecem visíveis. O gate atual bloqueia qualquer HIGH/CRITICAL, mesmo sem patch.
 
 Smoke específico da atualização do banco e restauração de backup, somente com dados
 descartáveis, na raiz:
@@ -475,7 +486,7 @@ descartáveis, na raiz:
 node tools/postgres-upgrade-smoke.mjs
 ```
 
-Validação do rascunho VEX (não aprova segurança nem dispensa CVEs):
+Validação do histórico VEX, preservado para auditoria (não utilizado pelo scan ativo):
 
 ```powershell
 node tools/validate-vex.mjs
@@ -490,9 +501,9 @@ node tools/vex-policy.mjs
 node --test tools/validate-vex.test.mjs tools/image-scan-gate.test.mjs tools/vex-policy.test.mjs
 ```
 
-O scan da etapa 11 mantém um crítico bruto, um não aplicável aprovado e zero
-bloqueantes críticos. A validade da VEX permanece **2027-01-01T20:47:13.229Z**, sem
-renovação automática. Detalhes em [Docs/security/vex/README.md](Docs/security/vex/README.md).
+O scan histórico da etapa 11 tinha um crítico bruto e uma decisão não aplicável.
+A validade original dessa decisão não foi renovada, e sua expiração não controla
+mais a pipeline atual. Detalhes em [Docs/security/vex/README.md](Docs/security/vex/README.md).
 
 ## Variáveis de ambiente
 
@@ -507,7 +518,12 @@ renovação automática. Detalhes em [Docs/security/vex/README.md](Docs/security
 | `DB_URL` | Backend | `jdbc:postgresql://localhost:5432/lumora` |
 | `DB_USERNAME` | Backend | `lumora` |
 | `JWT_SECRET_BASE64` | Backend | Obrigatória; Base64 de pelo menos 32 bytes aleatórios, sem valor padrão |
-| `LUMORA_ASSISTANT_MODE` | Backend | `MOCK` por padrão; `OPENAI` habilita explicitamente o provedor |
+| `LUMORA_ASSISTANT_MODE` | Backend | `MOCK` por padrão; `GEMINI` ou `OPENAI` habilitam explicitamente o provedor |
+| `GEMINI_API_KEY` | Backend | Obrigatória somente em GEMINI; preencha apenas seu `.env`/ambiente privado |
+| `GEMINI_MODEL` | Backend | `gemini-3.5-flash-lite`; chat com tools |
+| `GEMINI_TRANSCRIPTION_MODEL` | Backend | `gemini-3.5-transcribe`; vazio desativa STT |
+| `GEMINI_SPEECH_MODEL` | Backend | `gemini-3.8-flash-lite-tts`; vazio desativa TTS |
+| `GEMINI_SPEECH_VOICE` | Backend | `Kore`; vazio desativa TTS |
 | `OPENAI_API_KEY` | Backend | Obrigatória somente em OPENAI, nunca no frontend |
 | `OPENAI_MODEL` | Backend | Obrigatória somente em OPENAI; escolher modelo compatível com as opções do adapter |
 | `OPENAI_TRANSCRIPTION_MODEL` | Backend | Opcional; modelo STT com saída `text`; ausência desativa transcrição |
@@ -545,7 +561,7 @@ Docs/
   openapi.yaml                 Contrato de autenticação e operações
   finance.openapi.yaml         Contrato financeiro referenciado pelo principal
   assistant.openapi.yaml       Chat, confirmação e histórico do assistente
-  audio.openapi.yaml           Transcrição WAV e resposta MP3 autenticadas
+  audio.openapi.yaml           Transcrição WAV e resposta MP3/WAV autenticadas
   error-catalog.yaml           Códigos HTTP e chaves de mensagens de erro
   etapa-1.md                   Histórico da fundação técnica
   etapa-2.md                   Segurança, fluxos e validações da autenticação
@@ -561,6 +577,7 @@ Docs/
   etapa-12.md                  Triagem dos HIGH, correções do review e preparação da publicação
   etapa-13.md                  Correção do 500/503 em falhas JPA de conexão PostgreSQL
   etapa-14.md                  Permissão de leitura dos arquivos temporários do scanner restrito
+  etapa-15.md                  Imagens sem HIGH/CRITICAL/VEX ativa e Gemini, V5 e WAV/MP3
 .github/workflows/ci.yml
 compose.yaml
 compose.app.yaml
@@ -577,7 +594,7 @@ tools/postgres-upgrade-smoke.mjs
 - O `409` de e-mail duplicado revela a existência do cadastro; essa escolha está documentada
   para a demonstração local. Antes de uso público, revisar cadastro com verificação de e-mail,
   controles de abuso distribuídos, TLS, gestão/rotação de chaves e auditoria de segurança.
-- Sem integrações bancárias ou movimentação real; chamadas de IA somente no modo OPENAI ativado explicitamente.
+- Sem integrações bancárias ou movimentação real; chamadas de IA somente em GEMINI/OPENAI ativados explicitamente.
 - Transferências, estornos, ajustes, orçamentos, relatórios avançados e exclusão de histórico estão fora desta entrega.
 - Voz é simulada por padrão; ASR/TTS real opt-in não foi validado contra o provedor. O assistente não fornece aconselhamento financeiro profissional.
 - `.env` não é versionado. Nunca enviar tokens, senhas ou áudio pessoal aos logs.
@@ -588,10 +605,9 @@ tools/postgres-upgrade-smoke.mjs
 - O proxy Angular só existe durante `npm start`; `compose.app.yaml` utiliza o proxy Nginx incluído.
 - O full-stack fixa o histórico Flyway em `public` para sobreviver ao schema criado por V1;
   veja o diagnóstico e os cuidados com bancos existentes em `Docs/etapa-6.md`.
-- Hardening básico de containers foi validado. Após a migração da etapa 11, Trivy
-  registra um crítico bruto gosu, classificado especificamente pela VEX da etapa 10,
-  e zero críticos efetivos. Permanecem 13 HIGH no frontend e 39 HIGH no PostgreSQL
-  no scan registrado. PASS nesse gate crítico não é certificação de segurança/produção.
+- Hardening e imagens corrigidas foram validados. Na etapa 15, Trivy registra zero
+  HIGH/CRITICAL brutos, sem VEX ativa. Outros findings permanecem visíveis; esse PASS
+  não substitui revisão de segurança/TLS/configuração antes de exposição pública.
 - Licença do projeto ainda pendente de decisão. Não foi atribuída uma licença por suposição.
 
 ## Referências

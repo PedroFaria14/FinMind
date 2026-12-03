@@ -17,8 +17,10 @@ public class AudioConfiguration {
     @Bean(destroyMethod = "close")
     MemorySpeechSources speechSources(Clock clock) { return new MemorySpeechSources(clock); }
     @Bean(destroyMethod = "close")
-    BoundedAudioProvider audioProvider(AssistantSettings assistant, AudioSettings settings) {
-        AudioProvider delegate = assistant.mode() == Mode.MOCK ? new MockAudioProvider() : openAi(assistant, settings);
+    BoundedAudioProvider audioProvider(AssistantSettings assistant, AudioSettings settings, GeminiSettings gemini) {
+        AudioProvider delegate = assistant.mode() == Mode.MOCK ? new MockAudioProvider()
+                : assistant.mode() == Mode.GEMINI ? new GeminiAudioProvider(new GeminiHttpClient(gemini.apiKey(), Duration.ofMillis(settings.timeoutMillis())), gemini)
+                : openAi(assistant, settings);
         return new BoundedAudioProvider(delegate, settings.concurrency(), settings.timeoutMillis());
     }
     private AudioProvider openAi(AssistantSettings assistant, AudioSettings settings) {

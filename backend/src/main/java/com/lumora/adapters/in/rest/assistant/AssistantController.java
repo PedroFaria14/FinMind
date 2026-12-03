@@ -61,7 +61,7 @@ public class AssistantController {
                         @RequestParam(defaultValue = "20") int size) {
         UUID owner = owner(jwt); var result = assistant.history(owner, new PageRequest(page, size));
         return new HistoryView(result.items().stream().map(command -> view(owner, new AssistantService.Result(command, null), false)).toList(),
-                result.pagination(), assistant.mode(), assistant.mode() == AssistantCommand.Mode.OPENAI,
+                result.pagination(), assistant.mode(), assistant.mode() != AssistantCommand.Mode.MOCK,
                 new AudioCapabilities(audio.transcriptionAvailable(), audio.speechAvailable(), assistant.mode() == AssistantCommand.Mode.MOCK));
     }
     private UUID owner(Jwt jwt) { return auth.currentUser(UUID.fromString(jwt.getSubject())).id(); }
@@ -69,10 +69,11 @@ public class AssistantController {
         var command = result.command(); var status = command.effectiveStatus(clock.instant());
         String key = status == AssistantCommand.Status.EXPIRED ? "assistant.expired" : command.messageKey();
         String message = messages.message(key, LocaleContextHolder.getLocale());
-        if (cache && audio.speechAvailable()) speech.put(owner, command.id(), status, message);
+        boolean sameProvider = command.mode() == assistant.mode();
+        if (cache && sameProvider && audio.speechAvailable()) speech.put(owner, command.id(), status, message);
         return new CommandView(command.id(), status, command.intent(), command.mode(), command.timeZone(),
                 message, command.createdAt(), command.expiresAt(), command.transactionId(),
-                ProposalView.from(command.proposal()), DataView.from(result.data()), audio.speechAvailable() && speech.find(owner, command.id(), status).isPresent());
+                ProposalView.from(command.proposal()), DataView.from(result.data()), sameProvider && audio.speechAvailable() && speech.find(owner, command.id(), status).isPresent());
     }
     public record ChatInput(@NotBlank @Size(max = 2000) String message, @NotBlank @Size(max = 80) String timeZone,
                             UUID walletId, UUID categoryId, LocalDate referenceDate, boolean providerConsent) {

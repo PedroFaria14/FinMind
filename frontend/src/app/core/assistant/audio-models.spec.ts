@@ -1,9 +1,28 @@
 import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { parseAssistantHistory } from './assistant-models';
-import { parseSpeech, parseTranscript, pcmWav, validateWav } from './audio-models';
+import { parseSpeech, parseTranscript, pcmWav, validateWav, validateSynthesizedWav } from './audio-models';
 import { audioError } from './assistant-errors';
 
 describe('Audio response and file boundaries', () => {
+  it('requires Gemini consent metadata and accepts only matching WAV speech headers', () => {
+    const history = { items: [], pagination: { page: 0, size: 20, totalItems: 0, totalPages: 0 }, mode: 'GEMINI', providerConsentRequired: true };
+    expect(parseAssistantHistory(history).mode).toBe('GEMINI');
+    expect(() => parseAssistantHistory({ ...history, providerConsentRequired: false })).toThrow();
+    const headers = new HttpHeaders({ 'X-Assistant-Mode': 'GEMINI', 'X-Audio-Simulated': 'false' });
+    const blob = new Blob(['fixture'], { type: 'audio/wav' });
+    expect(parseSpeech(new HttpResponse({ body: blob, headers }), 'GEMINI')).toBe(blob);
+    expect(() => parseSpeech(new HttpResponse({ body: new Blob(['fixture'], { type: 'audio/mpeg' }), headers }), 'GEMINI')).toThrow();
+    expect(() => parseSpeech(new HttpResponse({ body: blob, headers }), 'OPENAI')).toThrow();
+    expect(parseTranscript({ mode: 'GEMINI', simulated: false, transcript: 'Texto revisável' }, 'GEMINI')).toBe('Texto revisável');
+  });
+  it('validates synthesized PCM24k independently from PCM16k input and rejects spoofed WAV', async () => {
+    const bytes = await pcmWav(new Float32Array(16000)).arrayBuffer();
+    expect(() => validateSynthesizedWav(bytes)).toThrow();
+    const view = new DataView(bytes); view.setUint32(24, 24000, true); view.setUint32(28, 48000, true);
+    expect(() => validateSynthesizedWav(bytes)).not.toThrow(); expect(() => validateWav(bytes)).toThrow();
+    expect(() => validateSynthesizedWav(bytes.slice(0, -1))).toThrow();
+    view.setUint32(40, 0xffffffff, true); expect(() => validateSynthesizedWav(bytes)).toThrow();
+  });
   it('validates editable transcript, mode, simulation, length and Unicode', () => {
     const transcript = { transcript: '  texto 🪙  ', mode: 'MOCK', simulated: true };
     expect(parseTranscript(transcript, 'MOCK')).toBe('texto 🪙');

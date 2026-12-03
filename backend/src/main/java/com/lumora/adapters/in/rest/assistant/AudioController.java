@@ -40,7 +40,7 @@ public class AudioController {
         UUID owner = owner(jwt); throttle.speech(owner);
         byte[] bytes = audio.speak(owner, input.commandId(), input.providerConsent());
         LOG.info("Assistant audio processed [operation=speech, mode={}]", audio.mode());
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/mpeg")).cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(audio.speechContentType())).cacheControl(CacheControl.noStore())
                 .header("X-Assistant-Mode", audio.mode().name()).header("X-Audio-Simulated", Boolean.toString(audio.mode() == com.lumora.domain.assistant.AssistantCommand.Mode.MOCK))
                 .body(bytes);
     }

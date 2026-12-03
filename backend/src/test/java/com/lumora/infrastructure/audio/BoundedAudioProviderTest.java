@@ -35,7 +35,7 @@ class BoundedAudioProviderTest {
     }
     @Test void absentAudioModelsDoNotPreventTextModeConfiguration() {
         var assistant = new com.lumora.infrastructure.assistant.AssistantSettings(com.lumora.domain.assistant.AssistantCommand.Mode.OPENAI, "local-stub-only", "chat-model", 10, 1, 1000);
-        try (var audio = new AudioConfiguration().audioProvider(assistant, new AudioSettings("", "", "", 6, 1, 1000))) {
+        try (var audio = new AudioConfiguration().audioProvider(assistant, new AudioSettings("", "", "", 6, 1, 1000), null)) {
             assertThat(audio.transcriptionAvailable()).isFalse(); assertThat(audio.speechAvailable()).isFalse();
         }
     }

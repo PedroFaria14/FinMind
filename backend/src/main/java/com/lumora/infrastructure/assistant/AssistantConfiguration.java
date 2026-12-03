@@ -12,12 +12,16 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.*;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(AssistantSettings.class)
+@EnableConfigurationProperties({AssistantSettings.class, GeminiSettings.class})
 public class AssistantConfiguration {
     @Bean(destroyMethod = "close")
-    BoundedAssistantInterpreter assistantInterpreter(AssistantSettings settings) {
+    BoundedAssistantInterpreter assistantInterpreter(AssistantSettings settings, GeminiSettings gemini) {
         AssistantInterpreter delegate;
         if (settings.mode() == Mode.MOCK) delegate = new MockAssistantInterpreter();
+        else if (settings.mode() == Mode.GEMINI) {
+            delegate = new OpenAiAssistantInterpreter(new GeminiChatModel(
+                    new GeminiHttpClient(gemini.apiKey(), Duration.ofMillis(settings.timeoutMillis())), gemini.model()));
+        }
         else {
             if (settings.apiKey() == null || settings.apiKey().isBlank() || settings.model() == null || settings.model().isBlank()) {
                 throw new IllegalStateException("OPENAI_API_KEY and OPENAI_MODEL are required in OPENAI mode");

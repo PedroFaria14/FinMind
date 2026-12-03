@@ -21,7 +21,7 @@ describe('Text assistant UI', () => {
   afterEach(() => http.verify());
   async function render(mode = 'MOCK') {
     const fixture = TestBed.createComponent(Assistant); await fixture.whenStable();
-    http.expectOne(value => value.url === '/api/assistant/history').flush({ ...page([]), mode, providerConsentRequired: mode === 'OPENAI' });
+    http.expectOne(value => value.url === '/api/assistant/history').flush({ ...page([]), mode, providerConsentRequired: mode !== 'MOCK' });
     await fixture.whenStable(); flushOptions(); await fixture.whenStable();
     return { fixture, root: fixture.nativeElement as HTMLElement };
   }
@@ -42,13 +42,14 @@ describe('Text assistant UI', () => {
     expect(root.querySelector('textarea')?.getAttribute('aria-invalid')).not.toBe('true');
     http.expectNone(value => value.url.endsWith('/confirm'));
   });
-  it('requires consent before any external-mode chat request', async () => {
-    const { fixture, root } = await render('OPENAI'); send(root); await fixture.whenStable();
+  it.each(['OPENAI', 'GEMINI'])('requires consent before a %s chat request', async mode => {
+    const { fixture, root } = await render(mode); send(root); await fixture.whenStable();
+    expect(root.textContent).toContain(mode === 'GEMINI' ? 'Google Gemini' : 'OpenAI');
     http.expectNone('/api/assistant/chat'); expect(root.textContent).toContain('Autorize o envio');
     const consent = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!; consent.checked = true; consent.dispatchEvent(new Event('change'));
     send(root); const request = http.expectOne('/api/assistant/chat'); expect(request.request.body.providerConsent).toBe(true);
-    request.flush({ ...pending, mode: 'OPENAI' });
-    http.expectOne(value => value.url === '/api/assistant/history').flush({ ...page([]), mode: 'OPENAI', providerConsentRequired: true });
+    request.flush({ ...pending, mode });
+    http.expectOne(value => value.url === '/api/assistant/history').flush({ ...page([]), mode, providerConsentRequired: true });
     await fixture.whenStable(); expect(consent.checked).toBe(false);
   });
   it('blocks duplicate confirmation clicks and only shows a persisted result after the server reply', async () => {
@@ -60,6 +61,15 @@ describe('Text assistant UI', () => {
     const confirmed = { ...pending, status: 'CONFIRMED', transactionId: '44444444-4444-4444-8444-444444444444', message: 'Lançamento confirmado.' };
     request.flush(confirmed); http.expectOne(value => value.url === '/api/assistant/history').flush({ ...page([confirmed]), mode: 'MOCK', providerConsentRequired: false });
     await fixture.whenStable(); flushOptions(); await fixture.whenStable(); expect(root.textContent).toContain('Lançamento persistido:');
+  });
+  it('does not reuse an OpenAI consent after the server switches to Gemini', async () => {
+    const { fixture, root } = await render('OPENAI');
+    const consent = root.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    consent.checked = true; consent.dispatchEvent(new Event('change')); await fixture.whenStable();
+    [...root.querySelectorAll('button')].find(button => button.textContent?.includes('Atualizar histórico'))!.click();
+    http.expectOne(value => value.url === '/api/assistant/history').flush({ ...page([]), mode: 'GEMINI', providerConsentRequired: true });
+    await fixture.whenStable(); expect(consent.checked).toBe(false); expect(root.textContent).toContain('Google Gemini');
+    send(root); await fixture.whenStable(); http.expectNone('/api/assistant/chat');
   });
   it('provider failure does not display financial success', async () => {
     const { fixture, root } = await render(); send(root);

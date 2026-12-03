@@ -5,8 +5,8 @@ info:
   description: |
     Audio operations never confirm financial writes. MOCK transcription is fixed, not real ASR;
     MOCK MP3 is a fixed demonstration clip, not synthesis of the card's dynamic contents.
-    OPENAI audio is configured independently; missing audio models must not break existing text chat.
-    Raw audio and generated MP3 bytes are not persisted. Controlled speech text is cached in bounded
+    OPENAI/GEMINI audio is configured independently; missing audio models must not break existing text chat.
+    Raw audio and generated MP3/WAV bytes are not persisted. Controlled speech text is cached in bounded
     process memory for 300 seconds; restart, eviction or expiry removes speech availability.
 security: [{bearerAuth: []}]
 paths:
@@ -30,7 +30,7 @@ paths:
                 providerConsent:
                   type: boolean
                   default: false
-                  description: Explicit permission to send this audio to the external provider; mandatory in OPENAI mode
+                  description: Explicit permission to send this audio to the named external provider; mandatory in OPENAI or GEMINI mode
       responses:
         '200':
           description: Editable transcript, no command/ledger mutation
@@ -59,6 +59,7 @@ paths:
       security: [{bearerAuth: []}]
       description: |
         No arbitrary client text is accepted. Source must belong to the current user and match the command's state.
+        A command from a different configured provider cannot reuse speech consent or cached sources.
         Failure does not undo or repeat a previously confirmed transaction. No autoplay is implied.
         Default audio quota is 6 requests per user per minute, independently for transcription and speech.
       requestBody:
@@ -74,7 +75,7 @@ paths:
                 providerConsent: {type: boolean, default: false}
       responses:
         '200':
-          description: Valid bounded MP3, Cache-Control no-store; MOCK content is explicitly a fixed demo
+          description: Valid bounded MP3 (MOCK/OPENAI) or PCM16 mono 24kHz WAV (GEMINI), Cache-Control no-store; MOCK content is explicitly a fixed demo
           headers:
             X-Assistant-Mode:
               schema: {$ref: './assistant.openapi.yaml#/components/schemas/Mode'}
@@ -82,6 +83,8 @@ paths:
               schema: {type: boolean}
           content:
             audio/mpeg:
+              schema: {type: string, format: binary}
+            audio/wav:
               schema: {type: string, format: binary}
         '400': {$ref: './openapi.yaml#/components/responses/ValidationError'}
         '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}

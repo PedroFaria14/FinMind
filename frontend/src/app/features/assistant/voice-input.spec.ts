@@ -39,8 +39,9 @@ describe('Editable voice input', () => {
     button(root, 'Usar transcrição na mensagem').click(); expect(ready).toHaveBeenCalledWith('Gastei 12 hoje');
     http.expectNone(value => value.url.endsWith('/confirm'));
   });
-  it('does not send an external transcription without its own consent and resets consent after a failure', async () => {
-    const { fixture, root } = await render('OPENAI'); await upload(root); await fixture.whenStable();
+  it.each(['OPENAI', 'GEMINI'])('does not send %s transcription without its own consent and resets consent after a failure', async mode => {
+    const { fixture, root } = await render(mode); await upload(root); await fixture.whenStable();
+    expect(root.textContent).toContain(mode === 'GEMINI' ? 'Google Gemini' : 'OpenAI');
     button(root, 'Transcrever áudio').click(); await fixture.whenStable(); http.expectNone('/api/assistant/transcriptions'); expect(root.textContent).toContain('Autorize o envio deste áudio');
     const consent = root.querySelector<HTMLInputElement>('input[type=checkbox]')!; consent.checked = true; consent.dispatchEvent(new Event('change')); await fixture.whenStable();
     button(root, 'Transcrever áudio').click(); const request = http.expectOne('/api/assistant/transcriptions'); expect(request.request.body.get('providerConsent')).toBe('true');
@@ -50,6 +51,15 @@ describe('Editable voice input', () => {
   it('rejects unsupported uploads without HTTP requests', async () => {
     const { fixture, root } = await render(); await upload(root, new Uint8Array([1, 2, 3]).buffer); await fixture.whenStable();
     expect(root.textContent).toContain('Arquivo inválido'); http.expectNone('/api/assistant/transcriptions');
+  });
+  it('cancels an external request and clears consent when its provider changes', async () => {
+    const { fixture, root } = await render('OPENAI'); await upload(root); await fixture.whenStable();
+    const consent = root.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    consent.checked = true; consent.dispatchEvent(new Event('change')); await fixture.whenStable();
+    button(root, 'Transcrever áudio').click(); const request = http.expectOne('/api/assistant/transcriptions');
+    fixture.componentRef.setInput('mode', 'GEMINI'); await fixture.whenStable();
+    expect(request.cancelled).toBe(true); expect(root.querySelector('input[type=checkbox]')).toBeNull();
+    http.expectNone('/api/assistant/chat');
   });
   it('cancels an in-flight transcription on destruction and releases the recorder', async () => {
     const { fixture, root } = await render(); await upload(root); await fixture.whenStable(); button(root, 'Transcrever áudio').click();

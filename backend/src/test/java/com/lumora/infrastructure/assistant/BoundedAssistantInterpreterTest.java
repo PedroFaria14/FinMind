@@ -35,6 +35,6 @@ class BoundedAssistantInterpreterTest {
     @Test
     void realModeRequiresExplicitCredentialsAndModelBeforeBuildingAnyClient() {
         var settings = new AssistantSettings(AssistantCommand.Mode.OPENAI, "", "", 10, 2, 15000);
-        assertThatThrownBy(() -> new AssistantConfiguration().assistantInterpreter(settings)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new AssistantConfiguration().assistantInterpreter(settings, null)).isInstanceOf(IllegalStateException.class);
     }
 }

@@ -6,6 +6,15 @@ public final class AudioFormats {
     private AudioFormats() {}
 
     public static void wav(byte[] bytes) {
+        wav(bytes, 16000, 32000);
+    }
+
+    public static void speechWav(byte[] bytes) {
+        try { wav(bytes, 24000, 2); }
+        catch (AudioFailure failure) { throw new IllegalArgumentException("Invalid synthesized WAV response"); }
+    }
+
+    private static void wav(byte[] bytes, int sampleRate, int minimumBytes) {
         if (bytes == null || bytes.length == 0) throw new AudioFailure(AudioFailure.Reason.INVALID);
         if (bytes.length > MAX_BYTES) throw new AudioFailure(AudioFailure.Reason.TOO_LARGE);
         if (bytes.length < 12 || !tag(bytes, 0, "RIFF") || !tag(bytes, 8, "WAVE")) throw new AudioFailure(AudioFailure.Reason.UNSUPPORTED);
@@ -19,14 +28,14 @@ public final class AudioFormats {
             if (tag(bytes, offset, "fmt ")) {
                 if (format || length < 16) throw new AudioFailure(AudioFailure.Reason.INVALID);
                 format = true;
-                if (le16(bytes, start) != 1 || le16(bytes, start + 2) != 1 || le32(bytes, start + 4) != 16000
-                        || le32(bytes, start + 8) != 32000 || le16(bytes, start + 12) != 2 || le16(bytes, start + 14) != 16) {
+                if (le16(bytes, start) != 1 || le16(bytes, start + 2) != 1 || le32(bytes, start + 4) != sampleRate
+                        || le32(bytes, start + 8) != sampleRate * 2L || le16(bytes, start + 12) != 2 || le16(bytes, start + 14) != 16) {
                     throw new AudioFailure(AudioFailure.Reason.UNSUPPORTED);
                 }
             } else if (tag(bytes, offset, "data")) {
                 if (!format || data || length == 0 || length % 2 != 0) throw new AudioFailure(AudioFailure.Reason.INVALID);
-                if (length > 60L * 32000) throw new AudioFailure(AudioFailure.Reason.TOO_LARGE);
-                if (length < 32000) throw new AudioFailure(AudioFailure.Reason.INVALID);
+                if (length > 60L * sampleRate * 2) throw new AudioFailure(AudioFailure.Reason.TOO_LARGE);
+                if (length < minimumBytes) throw new AudioFailure(AudioFailure.Reason.INVALID);
                 data = true;
             }
             long next = end + (length & 1);

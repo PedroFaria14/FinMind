@@ -1,6 +1,7 @@
 import { object, kind, money, Page, Pagination, parsePage, parseTransaction, parseWallet, Transaction, TransactionType, Wallet } from '../finance/finance-models';
 
-export type AssistantMode = 'MOCK' | 'OPENAI';
+export type AssistantMode = 'MOCK' | 'OPENAI' | 'GEMINI';
+export function assistantProvider(mode: AssistantMode): string { return mode === 'GEMINI' ? 'Google Gemini' : mode === 'OPENAI' ? 'OpenAI' : 'simulação local'; }
 export type CommandStatus = 'ANSWERED' | 'NEEDS_CLARIFICATION' | 'PENDING' | 'CONFIRMED' | 'EXPIRED';
 export interface AudioCapabilities { transcriptionAvailable: boolean; speechAvailable: boolean; simulated: boolean; }
 export interface Proposal {
@@ -28,7 +29,7 @@ function date(value: unknown): string {
   const result = text(value, 40); if (!/^\d{4}-\d{2}-\d{2}T/.test(result) || !Number.isFinite(Date.parse(result))) throw new Error('Invalid assistant date'); return result;
 }
 function mode(value: unknown): AssistantMode {
-  if (value !== 'MOCK' && value !== 'OPENAI') throw new Error('Invalid assistant mode'); return value;
+  if (value !== 'MOCK' && value !== 'OPENAI' && value !== 'GEMINI') throw new Error('Invalid assistant mode'); return value;
 }
 export function parseCommand(value: unknown): AssistantCommand {
   const v = object(value); const status = text(v['status']);
@@ -71,7 +72,7 @@ export function parseCommand(value: unknown): AssistantCommand {
 }
 export function parseAssistantHistory(value: unknown): AssistantHistory {
   const v = object(value); const selected = mode(v['mode']);
-  if (typeof v['providerConsentRequired'] !== 'boolean' || v['providerConsentRequired'] !== (selected === 'OPENAI')) throw new Error('Inconsistent assistant privacy settings');
+  if (typeof v['providerConsentRequired'] !== 'boolean' || v['providerConsentRequired'] !== (selected !== 'MOCK')) throw new Error('Inconsistent assistant privacy settings');
   const audio = { transcriptionAvailable: false, speechAvailable: false, simulated: selected === 'MOCK' };
   if (v['audio'] !== undefined) {
     const a = object(v['audio']);

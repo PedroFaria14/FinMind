@@ -30,8 +30,10 @@ class AssistantServiceTest {
 
     @Test
     void openAiConsentIsRequiredBeforeTheInterpreterOrFinancialQueries() {
-        assertThatThrownBy(() -> service(AssistantCommand.Mode.OPENAI).chat(owner, input("qual meu saldo?", false)))
-                .isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.field()).isEqualTo("providerConsent"));
+        for (var mode : new AssistantCommand.Mode[] {AssistantCommand.Mode.OPENAI, AssistantCommand.Mode.GEMINI}) {
+            assertThatThrownBy(() -> service(mode).chat(owner, input("qual meu saldo?", false)))
+                    .isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.field()).isEqualTo("providerConsent"));
+        }
         verifyNoInteractions(interpreter, finance, store);
     }
     @Test

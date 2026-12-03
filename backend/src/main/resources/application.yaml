@@ -69,6 +69,12 @@ logging:
     format:
       console: ecs
 lumora:
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    transcription-model: ${GEMINI_TRANSCRIPTION_MODEL:gemini-3.5-transcribe}
+    speech-model: ${GEMINI_SPEECH_MODEL:gemini-3.8-flash-lite-tts}
+    voice: ${GEMINI_SPEECH_VOICE:Kore}
   audio:
     transcription-model: ${OPENAI_TRANSCRIPTION_MODEL:}
     speech-model: ${OPENAI_SPEECH_MODEL:}

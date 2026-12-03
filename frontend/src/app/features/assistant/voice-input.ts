@@ -1,9 +1,9 @@
-import { Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { Subscription } from 'rxjs';
 import { AssistantApi } from '../../core/assistant/assistant-api';
-import { AssistantMode } from '../../core/assistant/assistant-models';
+import { AssistantMode, assistantProvider } from '../../core/assistant/assistant-models';
 import { audioError } from '../../core/assistant/assistant-errors';
 import { MAX_AUDIO_BYTES, validateWav } from '../../core/assistant/audio-models';
 import { VoiceCancelled, VoiceRecorder } from '../../core/assistant/voice-recorder';
@@ -24,7 +24,7 @@ import { VoiceCancelled, VoiceRecorder } from '../../core/assistant/voice-record
       <label class="upload">Enviar arquivo WAV<input type="file" accept=".wav,audio/wav,audio/x-wav" [disabled]="disabled() || !available() || busy()" (change)="upload($event)" /></label>
       <p role="status">{{ recorder.recording() ? 'Gravando áudio. Clique em Parar gravação; limite automático de 60 segundos.' : status() }}</p>
       @if (wav()) {
-        @if (mode() === 'OPENAI') { <label class="consent"><input type="checkbox" [ngModel]="consent()" (ngModelChange)="consent.set($event)" [disabled]="busy()" /> Autorizo o envio deste áudio à OpenAI para transcrição. Pode conter dados pessoais e gerar cobrança.</label> }
+        @if (mode() !== 'MOCK') { <label class="consent"><input type="checkbox" [ngModel]="consent()" (ngModelChange)="consent.set($event)" [disabled]="busy()" /> Autorizo o envio deste áudio ao provedor {{ provider(mode()) }} para transcrição. Pode conter dados pessoais e gerar cobrança.</label> }
         <button mat-stroked-button type="button" [disabled]="busy() || disabled()" (click)="transcribe()">Transcrever áudio</button>
       }
       @if (hasTranscript()) {
@@ -38,6 +38,7 @@ import { VoiceCancelled, VoiceRecorder } from '../../core/assistant/voice-record
   styleUrl: './voice.scss',
 })
 export class VoiceInput {
+  protected readonly provider = assistantProvider;
   readonly available = input(false); readonly mode = input<AssistantMode>('MOCK'); readonly disabled = input(false);
   readonly textReady = output<string>(); readonly busyChange = output<boolean>();
   protected readonly recorder = inject(VoiceRecorder); private readonly api = inject(AssistantApi);
@@ -47,7 +48,7 @@ export class VoiceInput {
   private generation = 0; private request?: Subscription;
   constructor() {
     inject(DestroyRef).onDestroy(() => this.cancel());
-    effect(() => { if (this.disabled()) this.cancel(); });
+    effect(() => { this.mode(); this.disabled(); untracked(() => this.cancel()); });
   }
   private activity(value: boolean): void { this.busy.set(value); this.busyChange.emit(value); }
   protected async record(): Promise<void> {
@@ -75,7 +76,7 @@ export class VoiceInput {
   protected transcribe(): void {
     const wav = this.wav(); if (!wav || this.disabled() || this.busy()) return;
     this.error.set('');
-    if (this.mode() === 'OPENAI' && !this.consent()) { this.error.set('Autorize o envio deste áudio ao provedor antes de transcrever.'); return; }
+    if (this.mode() !== 'MOCK' && !this.consent()) { this.error.set('Autorize o envio deste áudio ao provedor antes de transcrever.'); return; }
     const generation = this.generation, consent = this.consent(); this.consent.set(false); this.activity(true); this.status.set('Transcrevendo áudio…');
     this.request = this.api.transcribe(wav, consent, this.mode()).subscribe({
       next: text => { if (generation !== this.generation) return; this.transcript.set(text); this.hasTranscript.set(true); this.wav.set(null); this.activity(false); this.status.set('Transcrição recebida. Revise e edite o texto antes de usar na mensagem.'); },

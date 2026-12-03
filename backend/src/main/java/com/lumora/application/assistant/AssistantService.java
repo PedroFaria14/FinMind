@@ -160,7 +160,7 @@ public final class AssistantService {
     private void validate(Input input) {
         if (input.message() == null || input.message().isBlank() || input.message().length() > 2000 || input.message().indexOf('\0') >= 0
                 || !StandardCharsets.UTF_8.newEncoder().canEncode(input.message())) throw AssistantFailure.invalid("message", "message");
-        if (mode == Mode.OPENAI && !input.providerConsent()) throw AssistantFailure.invalid("providerConsent", "consent");
+        if (mode != Mode.MOCK && !input.providerConsent()) throw AssistantFailure.invalid("providerConsent", "consent");
     }
     private static ZoneId zone(String value) {
         try { if (value != null && value.length() <= 80) return ZoneId.of(value); }

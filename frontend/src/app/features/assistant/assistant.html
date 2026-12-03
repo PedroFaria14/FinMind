@@ -4,7 +4,7 @@
 @if (historyLoading()) { <p role="status">Carregando histórico e configuração do assistente…</p> }
 @if (historyError()) { <p class="error" role="alert">{{ historyError() }}</p><button mat-button type="button" (click)="loadHistory(0)">Recarregar histórico</button> }
 @if (history(); as config) {
-  <p class="notice" role="status">{{ config.mode === 'MOCK' ? 'Modo simulado: interpreta comandos de exemplo, sem LLM e sem enviar mensagens à OpenAI. Confirmar uma proposta cria um lançamento no banco local.' : 'Modo OpenAI: mensagens são enviadas ao provedor externo, podem conter dados financeiros e gerar cobrança.' }}</p>
+  <p class="notice" role="status">{{ config.mode === 'MOCK' ? 'Modo simulado: interpreta comandos de exemplo, sem LLM e sem enviar mensagens a provedores externos. Confirmar uma proposta cria um lançamento no banco local.' : 'Modo ' + provider(config.mode) + ': mensagens são enviadas ao provedor externo, podem conter dados financeiros e gerar cobrança.' }}</p>
   <div class="layout">
     <section class="panel" aria-labelledby="chat-title"><h2 id="chat-title">Novo comando</h2>
       <p class="muted">Um comando por vez, sem memória de conversa no modelo. Exemplos: “Qual meu saldo?”, “Quanto gastei neste mês?”, “Gastei 45 reais com Alimentação hoje”.</p>
@@ -24,7 +24,7 @@
             <mat-hint>Apenas para propostas. Sem seleção, informe hoje, ontem ou uma data ISO na mensagem. O horário de referência será o início desse dia.</mat-hint></mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Mensagem</mat-label><textarea #messageInput matInput formControlName="message" rows="4" required></textarea>
             <mat-error>Envie de 1 a 2000 caracteres.</mat-error></mat-form-field>
-          @if (config.providerConsentRequired) { <label class="consent"><input type="checkbox" formControlName="providerConsent" /> Autorizo o envio desta mensagem, que pode conter dados financeiros, à OpenAI.</label> }
+          @if (config.providerConsentRequired) { <label class="consent"><input type="checkbox" formControlName="providerConsent" /> Autorizo o envio desta mensagem, que pode conter dados financeiros, ao provedor {{ provider(config.mode) }}.</label> }
           <button mat-flat-button type="submit" [disabled]="pending() || voiceBusy()">{{ pending() ? 'Interpretando…' : 'Enviar comando' }}</button>
         </fieldset>
       </form>

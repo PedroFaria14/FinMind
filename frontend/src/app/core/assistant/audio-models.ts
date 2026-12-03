@@ -12,7 +12,7 @@ export function parseTranscript(value: unknown, mode: AssistantMode): string {
 }
 export function parseSpeech(response: HttpResponse<Blob>, mode: AssistantMode): Blob {
   const blob = response.body;
-  if (!blob || !blob.size || blob.size > MAX_AUDIO_BYTES || blob.type.split(';')[0] !== 'audio/mpeg'
+  if (!blob || !blob.size || blob.size > MAX_AUDIO_BYTES || blob.type.split(';')[0] !== (mode === 'GEMINI' ? 'audio/wav' : 'audio/mpeg')
     || response.headers.get('X-Assistant-Mode') !== mode || response.headers.get('X-Audio-Simulated') !== String(mode === 'MOCK')) throw new Error('Invalid audio response');
   return blob;
 }
@@ -30,6 +30,12 @@ export function pcmWav(samples: Float32Array): Blob {
 }
 
 export function validateWav(buffer: ArrayBuffer): void {
+  validatePcmWav(buffer, 16000, 32000);
+}
+export function validateSynthesizedWav(buffer: ArrayBuffer): void {
+  validatePcmWav(buffer, 24000, 2);
+}
+function validatePcmWav(buffer: ArrayBuffer, sampleRate: number, minimumBytes: number): void {
   const view = new DataView(buffer), length = buffer.byteLength;
   const invalid = () => new Error('Envie WAV PCM16 mono a 16000 Hz, completo, com duração de 1 a 60 segundos e até 2.000.000 bytes.');
   function tag(offset: number, text: string): boolean { return offset + text.length <= length && [...text].every((letter, i) => view.getUint8(offset + i) === letter.charCodeAt(0)); }
@@ -40,11 +46,11 @@ export function validateWav(buffer: ArrayBuffer): void {
     const size = view.getUint32(offset + 4, true), start = offset + 8, end = start + size;
     if (end > length) throw invalid();
     if (tag(offset, 'fmt ')) {
-      if (format || size < 16 || view.getUint16(start, true) !== 1 || view.getUint16(start + 2, true) !== 1 || view.getUint32(start + 4, true) !== 16000
-        || view.getUint32(start + 8, true) !== 32000 || view.getUint16(start + 12, true) !== 2 || view.getUint16(start + 14, true) !== 16) throw invalid();
+      if (format || size < 16 || view.getUint16(start, true) !== 1 || view.getUint16(start + 2, true) !== 1 || view.getUint32(start + 4, true) !== sampleRate
+        || view.getUint32(start + 8, true) !== sampleRate * 2 || view.getUint16(start + 12, true) !== 2 || view.getUint16(start + 14, true) !== 16) throw invalid();
       format = true;
     } else if (tag(offset, 'data')) {
-      if (!format || data || size < 32000 || size > 1920000 || size % 2 !== 0) throw invalid(); data = true;
+      if (!format || data || size < minimumBytes || size > sampleRate * 2 * 60 || size % 2 !== 0) throw invalid(); data = true;
     }
     offset = end + size % 2; if (offset > length) throw invalid();
   }

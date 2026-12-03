@@ -6,7 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { finalize, Subscription } from 'rxjs';
 import { AssistantApi } from '../../core/assistant/assistant-api';
-import { AssistantCommand, AssistantHistory, ChatInput } from '../../core/assistant/assistant-models';
+import { AssistantCommand, AssistantHistory, ChatInput, assistantProvider } from '../../core/assistant/assistant-models';
 import { assistantError } from '../../core/assistant/assistant-errors';
 import { PageControls } from '../../shared/page-controls/page-controls';
 import { ResourcePicker } from '../../shared/resource-picker/resource-picker';
@@ -18,6 +18,7 @@ import { VoiceInput } from './voice-input';
   templateUrl: './assistant.html', styleUrl: './assistant.scss',
 })
 export class Assistant {
+  protected readonly provider = assistantProvider;
   @ViewChild(FormGroupDirective) private formDirective?: FormGroupDirective;
   @ViewChild('messageInput') private messageInput?: ElementRef<HTMLTextAreaElement>;
   protected readonly voiceBusy = signal(false); protected readonly transcriptNotice = signal('');
@@ -36,10 +37,12 @@ export class Assistant {
     this.historyRequest?.unsubscribe(); this.historyLoading.set(true); this.historyError.set('');
     this.historyRequest = this.api.history(page).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.historyLoading.set(false))).subscribe({
       next: value => {
+        if (this.history() && this.history()!.mode !== value.mode) this.form.controls.providerConsent.setValue(false);
         this.history.set(value);
         this.replies.update(items => items.map(item => {
           const current = value.items.find(command => command.commandId === item.command.commandId);
-          return current && current.status !== item.command.status ? { ...item, command: current } : item;
+          if (current && (current.status !== item.command.status || current.speechAvailable !== item.command.speechAvailable)) return { ...item, command: current };
+          return item.command.mode !== value.mode ? { ...item, command: { ...item.command, speechAvailable: false } } : item;
         }));
       }, error: (error: unknown) => this.historyError.set(assistantError(error)),
     });

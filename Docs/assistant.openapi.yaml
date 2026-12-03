@@ -4,7 +4,7 @@ info:
   version: 0.5.0
   description: |
     Single-intent commands, not persistent multi-turn model memory. MOCK is the default and is explicitly labeled.
-    OPENAI is opt-in, requires server credentials/model and explicit consent on each chat request.
+    OPENAI and GEMINI are opt-in, require server credentials/model and explicit provider-specific consent on each chat request.
     Provider calls interpret intent only, outside DB transactions. Financial facts and replies are built from backend results.
     No raw prompt or provider prose is retained in history. No tool can confirm or post a financial transaction.
 security: [{bearerAuth: []}]
@@ -143,7 +143,7 @@ components:
         application/problem+json:
           schema: {$ref: './openapi.yaml#/components/schemas/ProblemDetail'}
   schemas:
-    Mode: {type: string, enum: [MOCK, OPENAI]}
+    Mode: {type: string, enum: [MOCK, OPENAI, GEMINI]}
     Proposal:
       type: object
       required: [walletId, walletName, categoryId, categoryName, type, amount, currency, referenceDate, occurredAt]

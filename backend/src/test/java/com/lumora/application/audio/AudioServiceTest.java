@@ -19,9 +19,11 @@ class AudioServiceTest {
     private final Clock clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
     private AudioService service(AssistantCommand.Mode mode) { return new AudioService(provider, sources, assistant, clock, mode); }
     @Test void externalConsentIsRequiredBeforeEitherProviderOperation() {
-        var service = service(AssistantCommand.Mode.OPENAI);
-        for (Runnable operation : List.<Runnable>of(() -> service.transcribe(AudioFixtures.wav(16000), false), () -> service.speak(owner, id, false))) {
-            assertThatThrownBy(operation::run).isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.field()).isEqualTo("providerConsent"));
+        for (var mode : new AssistantCommand.Mode[] {AssistantCommand.Mode.OPENAI, AssistantCommand.Mode.GEMINI}) {
+            var service = service(mode);
+            for (Runnable operation : List.<Runnable>of(() -> service.transcribe(AudioFixtures.wav(16000), false), () -> service.speak(owner, id, false))) {
+                assertThatThrownBy(operation::run).isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.field()).isEqualTo("providerConsent"));
+            }
         }
         verifyNoInteractions(provider, sources, assistant);
     }
@@ -47,6 +49,12 @@ class AudioServiceTest {
     @Test void foreignAndAbsentCommandsAreIndistinguishableAndDoNotCallSpeechProvider() {
         when(assistant.command(owner, id)).thenThrow(new AssistantFailure(AssistantFailure.Reason.NOT_FOUND));
         assertThatThrownBy(() -> service(AssistantCommand.Mode.MOCK).speak(owner, id, false)).isInstanceOfSatisfying(AudioFailure.class,
+                failure -> assertThat(failure.reason()).isEqualTo(AudioFailure.Reason.SPEECH_NOT_FOUND));
+        verifyNoInteractions(provider, sources);
+    }
+    @Test void aCommandFromAnotherProviderCannotReuseConsentForTheCurrentProvider() {
+        when(assistant.command(owner, id)).thenReturn(command(AssistantCommand.Status.ANSWERED));
+        assertThatThrownBy(() -> service(AssistantCommand.Mode.GEMINI).speak(owner, id, true)).isInstanceOfSatisfying(AudioFailure.class,
                 failure -> assertThat(failure.reason()).isEqualTo(AudioFailure.Reason.SPEECH_NOT_FOUND));
         verifyNoInteractions(provider, sources);
     }

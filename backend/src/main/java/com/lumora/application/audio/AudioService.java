@@ -20,6 +20,7 @@ public final class AudioService {
     public AssistantCommand.Mode mode() { return mode; }
     public boolean transcriptionAvailable() { return provider.transcriptionAvailable(); }
     public boolean speechAvailable() { return provider.speechAvailable(); }
+    public String speechContentType() { return mode == AssistantCommand.Mode.GEMINI ? "audio/wav" : "audio/mpeg"; }
     public record Transcript(String transcript, AssistantCommand.Mode mode, boolean simulated) {
         @Override public String toString() { return "Transcript[redacted]"; }
     }
@@ -40,11 +41,12 @@ public final class AudioService {
             if (failure.reason() == AssistantFailure.Reason.NOT_FOUND) throw new AudioFailure(AudioFailure.Reason.SPEECH_NOT_FOUND);
             throw failure;
         }
+        if (command.mode() != mode) throw new AudioFailure(AudioFailure.Reason.SPEECH_NOT_FOUND);
         var source = sources.find(owner, commandId, command.effectiveStatus(clock.instant()))
                 .orElseThrow(() -> new AudioFailure(AudioFailure.Reason.SPEECH_NOT_FOUND));
         if (!provider.speechAvailable()) throw new AssistantFailure(AssistantFailure.Reason.PROVIDER_UNAVAILABLE);
         byte[] result = provider.speak(source.text());
-        try { AudioFormats.mp3(result); }
+        try { if (mode == AssistantCommand.Mode.GEMINI) AudioFormats.speechWav(result); else AudioFormats.mp3(result); }
         catch (IllegalArgumentException exception) { throw new AssistantFailure(AssistantFailure.Reason.INVALID_RESPONSE); }
         // A provider call is outside DB transactions; discard an obsolete pending reply if confirmation won the race.
         if (assistant.command(owner, commandId).effectiveStatus(clock.instant()) != source.status()) {
@@ -53,6 +55,6 @@ public final class AudioService {
         return result;
     }
     private void consent(boolean value) {
-        if (mode == AssistantCommand.Mode.OPENAI && !value) throw AssistantFailure.invalid("providerConsent", "audio-consent");
+        if (mode != AssistantCommand.Mode.MOCK && !value) throw AssistantFailure.invalid("providerConsent", "audio-consent");
     }
 }
