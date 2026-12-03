@@ -54,6 +54,10 @@ retornava 500 em vez do 503 contratado. O mapeamento foi corrigido, incluindo a
 falha de rollback que perde o SQLSTATE; **113 unitários + 57 IT** passaram localmente,
 sem flexibilizar a expectativa do teste. [Diagnóstico e validação](Docs/etapa-13.md).
 
+**Etapa 14 — scanner no Linux:** os arquivos de imagem exportados recebem permissão
+de leitura explícita antes do Trivy, mantendo mount somente leitura e capabilities
+removidas. Scan local PASS sem mudanças na VEX/gate. [Detalhes](Docs/etapa-14.md).
+
 ## O que já existe
 
 - Backend Java com Spring Boot, JPA, PostgreSQL e Flyway.
@@ -556,6 +560,7 @@ Docs/
   etapa-11.md                  Migração Boot/AI/Jackson, regressão completa e gate crítico local PASS
   etapa-12.md                  Triagem dos HIGH, correções do review e preparação da publicação
   etapa-13.md                  Correção do 500/503 em falhas JPA de conexão PostgreSQL
+  etapa-14.md                  Permissão de leitura dos arquivos temporários do scanner restrito
 .github/workflows/ci.yml
 compose.yaml
 compose.app.yaml

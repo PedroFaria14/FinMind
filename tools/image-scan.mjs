@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
@@ -37,6 +37,9 @@ try {
     const image = JSON.parse(docker(['image', 'inspect', name]))[0]; inspections[service] = image;
     images[service] = { id: image.Id, architecture: image.Architecture, source: name };
     const archive = join(work, `${service}.tar`); docker(['image', 'save', '-o', archive, image.Id]);
+    // docker save may create a host-owned 0600 file. With CAP_DAC_OVERRIDE dropped,
+    // container root cannot bypass that mode. Only this generated, secret-free archive is made readable.
+    chmodSync(archive, 0o644);
     console.log(`Image scan: ${service} (Trivy vulnerability database downloads may take several minutes).`);
     // Only image archives and an isolated scanner cache are mounted. Never mount Docker's socket or .env.
     const output = docker(['run', '--rm', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
