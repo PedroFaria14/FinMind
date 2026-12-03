@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
-import { evaluateReports } from './image-scan-gate.mjs';
+import { loadApprovedVex, validateApprovedVex, evaluateReportsWithVex, reportHash } from './vex-policy.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const scanner = 'aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36';
@@ -23,6 +23,8 @@ function docker(args) {
 }
 function write(name, value) { writeFileSync(join(directory, name), JSON.stringify(value, null, 2)); }
 try {
+  const approval = loadApprovedVex(); validateApprovedVex(approval); // Invalid/expired approvals fail, never silently fall back to PASS.
+  const startedAt = new Date().toISOString();
   console.log('Image scan: building local images; no containers with application credentials are exported.');
   docker([...compose, 'build', '--quiet']);
   const config = JSON.parse(docker([...compose, 'config', '--format', 'json']));
@@ -30,9 +32,10 @@ try {
   const names = { backend: `${project}-backend`, frontend: `${project}-frontend`, postgres };
   docker(['volume', 'create', cache]); cacheCreated = true;
   docker(['volume', 'create', temporary]); temporaryCreated = true;
-  const reports = {}, images = {};
+  const reports = {}, images = {}, inspections = {};
   for (const [service, name] of Object.entries(names)) {
-    const image = JSON.parse(docker(['image', 'inspect', name]))[0]; images[service] = { id: image.Id, architecture: image.Architecture, source: name };
+    const image = JSON.parse(docker(['image', 'inspect', name]))[0]; inspections[service] = image;
+    images[service] = { id: image.Id, architecture: image.Architecture, source: name };
     const archive = join(work, `${service}.tar`); docker(['image', 'save', '-o', archive, image.Id]);
     console.log(`Image scan: ${service} (Trivy vulnerability database downloads may take several minutes).`);
     // Only image archives and an isolated scanner cache are mounted. Never mount Docker's socket or .env.
@@ -46,8 +49,18 @@ try {
   const database = JSON.parse(docker(['run', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--entrypoint', 'cat',
     '--mount', `type=volume,source=${cache},target=/root/.cache/trivy,readonly`, scanner, '/root/.cache/trivy/db/metadata.json']));
   write('db-metadata.json', database);
-  gate = { ...evaluateReports(reports), scanner, generatedAt: new Date().toISOString(), scannedImages: images };
-  write('gate.json', gate); console.log(JSON.stringify({ result: gate.result, reports: directory, counts: Object.fromEntries(Object.entries(gate.images).map(([service, data]) => [service, data.counts])) }));
+  const scope = approval.review.scope, pg = inspections.postgres;
+  const binarySha256 = docker(['run', '--rm', '--pull=never', '--network', 'none', '--read-only', '--user', '65534:65534', '--cap-drop', 'ALL',
+    '--security-opt', 'no-new-privileges:true', '--entrypoint', 'sha256sum', pg.Id, scope.binaryPath]).split(/\s+/)[0];
+  const context = { schemaVersion: 1, startedAt, verifiedAt: new Date().toISOString(),
+    reportJsonSha256: Object.fromEntries(Object.entries(reports).map(([service, report]) => [service, reportHash(report)])),
+    postgres: { imageId: pg.Id, repoDigests: pg.RepoDigests, rootFsDiffIds: pg.RootFS?.Layers,
+      subject: { imageReference: postgres, imageDigest: postgres.split('@')[1], os: pg.Os, architecture: pg.Architecture, binaryPath: scope.binaryPath, binarySha256 } } };
+  write('scan-context.json', context);
+  const now = new Date();
+  gate = { ...evaluateReportsWithVex(reports, { approval, context, now }), scanner, generatedAt: now.toISOString(), scannedImages: images };
+  write('gate.json', gate); console.log(JSON.stringify({ result: gate.result, reports: directory, totals: gate.totals,
+    counts: Object.fromEntries(Object.entries(gate.images).map(([service, data]) => [service, { raw: data.counts, effective: data.effectiveCounts }])) }));
   if (gate.result !== 'PASS') failed = true;
 } catch (error) {
   failed = true; gate = { result: 'ERROR', scanner, generatedAt: new Date().toISOString(), error: error.message }; write('gate.json', gate); console.error(error.message);
