@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('../', import.meta.url)), frontend = fileURLT
 const project = `lumora-e2e-${process.pid}-${randomBytes(4).toString('hex')}`;
 const password = randomBytes(24).toString('hex'), jwt = randomBytes(48).toString('base64');
 const env = { ...process.env, POSTGRES_DB: 'lumora', POSTGRES_USER: 'lumora', POSTGRES_PASSWORD: password, JWT_SECRET_BASE64: jwt,
-  WEB_PORT: '0', LUMORA_ASSISTANT_MODE: 'MOCK', OPENAI_API_KEY: '', OPENAI_MODEL: '', OPENAI_TRANSCRIPTION_MODEL: '', OPENAI_SPEECH_MODEL: '', OPENAI_SPEECH_VOICE: '' };
+  WEB_PORT: '0', LUMORA_ASSISTANT_MODE: 'MOCK', GEMINI_API_KEY: '', OPENAI_API_KEY: '', OPENAI_MODEL: '', OPENAI_TRANSCRIPTION_MODEL: '', OPENAI_SPEECH_MODEL: '', OPENAI_SPEECH_VOICE: '' };
 const args = ['compose', '-p', project, '-f', 'compose.app.yaml']; let started = false, failed = false;
 function compose(command) {
   const result = spawnSync('docker', [...args, ...command], { cwd: root, env, encoding: 'utf8', windowsHide: true, timeout: 900000, maxBuffer: 64 * 1024 * 1024 });

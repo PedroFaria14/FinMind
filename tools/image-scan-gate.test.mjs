@@ -1,10 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateReports } from './image-scan-gate.mjs';
+import { evaluateReports, evaluateReportsStrict } from './image-scan-gate.mjs';
 
 const report = vulnerabilities => ({ SchemaVersion: 2, ArtifactType: 'container_image', Results: [{ Target: 'fixture', Packages: [{ Name: 'fixture' }], Vulnerabilities: vulnerabilities }] });
 const reports = issues => ({ backend: report(issues), frontend: report([]), postgres: report([]) });
 const issue = (severity, fixed) => ({ Severity: severity, VulnerabilityID: 'CVE-fixture', PkgName: 'fixture', InstalledVersion: '1', FixedVersion: fixed });
+test('active strict gate blocks raw HIGH and CRITICAL on every image, without exceptions', () => {
+  for (const service of ['backend', 'frontend', 'postgres']) for (const severity of ['HIGH', 'CRITICAL']) for (const fixed of [undefined, '2']) {
+    assert.equal(evaluateReportsStrict({ ...reports([]), [service]: report([issue(severity, fixed)]) }).result, 'FAIL');
+  }
+});
+test('strict gate preserves other findings and refuses missing inventories', () => {
+  const input = reports([issue('MEDIUM'), issue('UNKNOWN')]); const before = structuredClone(input);
+  assert.equal(evaluateReportsStrict(input).result, 'PASS'); assert.deepEqual(input, before);
+  assert.throws(() => evaluateReportsStrict({}));
+});
 test('complete successful scans without vulnerabilities pass', () => assert.equal(evaluateReports(reports([])).result, 'PASS'));
 test('critical findings block even if no fixed version exists', () => {
   for (const fixed of [undefined, '2']) {

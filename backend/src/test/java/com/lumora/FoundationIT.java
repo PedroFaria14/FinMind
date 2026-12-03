@@ -47,10 +47,12 @@ class FoundationIT {
     Flyway flyway;
 
     @Test
-    void usesPatchedPostgresAndAlignedTomcatRuntime() {
+    void usesPatchedPostgresAndAlignedTomcatRuntime() throws Exception {
         assertThat(jdbc.queryForObject("show server_version", String.class)).startsWith("17.12");
         assertThat(org.apache.catalina.util.ServerInfo.getServerNumber()).startsWith("11.0.27.");
         assertThat(org.springframework.core.SpringVersion.getVersion()).isEqualTo("7.0.11");
+        var helper = POSTGRES.execInContainer("/usr/local/bin/gosu", "--version");
+        assertThat(helper.getExitCode()).isZero(); assertThat(helper.getStdout()).contains("go1.27.3");
     }
 
     @Test

@@ -1,5 +1,9 @@
 # Triagem dos 52 HIGH — MVP local
 
+> **Inventário histórico.** A remediação posterior da [etapa 15](../etapa-15.md)
+> atualizou bibliotecas e recompilou o helper. O scan bruto das imagens finais
+> registrou zero HIGH/CRITICAL, sem ampliar esta triagem para exceções VEX.
+
 ## Resultado e escopo
 
 **Triagem concluída, não remediação dos 52 findings.** Inventário inicial:

@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const project = `lumora-smoke-${process.pid}-${randomBytes(4).toString('hex')}`;
 const password = randomBytes(24).toString('hex'), jwt = randomBytes(48).toString('base64');
 const env = { ...process.env, POSTGRES_DB: 'lumora', POSTGRES_USER: 'lumora', POSTGRES_PASSWORD: password,
-  JWT_SECRET_BASE64: jwt, WEB_PORT: '0', LUMORA_ASSISTANT_MODE: 'MOCK', OPENAI_API_KEY: '', OPENAI_MODEL: '',
+  JWT_SECRET_BASE64: jwt, WEB_PORT: '0', LUMORA_ASSISTANT_MODE: 'MOCK', GEMINI_API_KEY: '', OPENAI_API_KEY: '', OPENAI_MODEL: '',
   OPENAI_TRANSCRIPTION_MODEL: '', OPENAI_SPEECH_MODEL: '', OPENAI_SPEECH_VOICE: '' };
 const secrets = [password, jwt], compose = ['compose', '-p', project, '-f', 'compose.app.yaml'];
 let started = false, base;

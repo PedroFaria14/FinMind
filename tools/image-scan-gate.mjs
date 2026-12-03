@@ -29,12 +29,21 @@ export function evaluateReports(reports) {
   return { result: blocked ? 'FAIL' : 'PASS', policy: 'Any CRITICAL finding blocks, fixed or unfixed. All other severities remain in reports.', images };
 }
 
+/** Active policy. Legacy evaluator above is retained only for historical VEX evidence/tests. */
+export function evaluateReportsStrict(reports) {
+  const raw = evaluateReports(reports);
+  const totals = Object.values(raw.images).reduce((sum, image) => ({ high: sum.high + image.counts.HIGH,
+    critical: sum.critical + image.counts.CRITICAL }), { high: 0, critical: 0 });
+  return { ...raw, result: totals.high || totals.critical ? 'FAIL' : 'PASS', totals,
+    policy: 'Every raw HIGH or CRITICAL finding blocks, fixed or unfixed. No VEX exceptions are consumed.' };
+}
+
 // Re-evaluates recorded results only; it does not refresh databases or replace a fresh scan.
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     if (!process.argv[2]) throw new Error('Provide the recorded report directory');
     const reports = Object.fromEntries(['backend', 'frontend', 'postgres'].map(service => [service, JSON.parse(readFileSync(join(process.argv[2], `${service}.json`), 'utf8'))]));
-    const gate = evaluateReports(reports); console.log(JSON.stringify({ result: gate.result, counts: Object.fromEntries(Object.entries(gate.images).map(([service, image]) => [service, image.counts])) }));
+    const gate = evaluateReportsStrict(reports); console.log(JSON.stringify({ result: gate.result, totals: gate.totals, counts: Object.fromEntries(Object.entries(gate.images).map(([service, image]) => [service, image.counts])) }));
     if (gate.result !== 'PASS') process.exitCode = 1;
   } catch { console.error('Recorded security reports are missing or invalid; gate is ERROR.'); process.exitCode = 1; }
 }

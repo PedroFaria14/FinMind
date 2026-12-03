@@ -78,11 +78,11 @@ jobs:
           node-version: '24.18.0'
       - name: Build full stack and verify isolated runtime (MOCK only, no publication)
         run: node tools/container-smoke.mjs
-      - name: Test raw gate, VEX draft and scoped approval policy without Docker or network
+      - name: Test strict raw gate and archived VEX validation without Docker or network
         run: node --test tools/image-scan-gate.test.mjs tools/validate-vex.test.mjs tools/vex-policy.test.mjs
       - name: Verify PostgreSQL minor upgrade and logical restore using disposable data
         run: node tools/postgres-upgrade-smoke.mjs
-      - name: Scan all runtime images and block critical vulnerabilities
+      - name: Scan all runtime images and block raw HIGH and CRITICAL vulnerabilities without VEX
         run: node tools/image-scan.mjs
       - name: Preserve vulnerability reports, including failures
         if: always()

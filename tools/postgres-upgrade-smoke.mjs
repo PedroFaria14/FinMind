@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../', import.meta.url)), id = `${Date.now()}
 const project = `lumora-pg-upgrade-${id}`, work = resolve(root, '.validation/work', project);
 const previous = 'postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2';
 const env = { ...process.env, POSTGRES_DB: 'lumora', POSTGRES_USER: 'lumora', POSTGRES_PASSWORD: randomBytes(24).toString('hex'),
-  JWT_SECRET_BASE64: randomBytes(48).toString('base64'), WEB_PORT: '0', LUMORA_ASSISTANT_MODE: 'MOCK', OPENAI_API_KEY: '', OPENAI_MODEL: '',
+  JWT_SECRET_BASE64: randomBytes(48).toString('base64'), WEB_PORT: '0', LUMORA_ASSISTANT_MODE: 'MOCK', GEMINI_API_KEY: '', OPENAI_API_KEY: '', OPENAI_MODEL: '',
   OPENAI_TRANSCRIPTION_MODEL: '', OPENAI_SPEECH_MODEL: '', OPENAI_SPEECH_VOICE: '' };
 const secrets = [env.POSTGRES_PASSWORD, env.JWT_SECRET_BASE64];
 const compose = ['compose', '-p', project, '-f', 'compose.app.yaml'];
@@ -41,7 +41,8 @@ const migrationSnapshot = "SELECT coalesce(version,'') || ':' || coalesce(checks
 const collationQuery = "SELECT COALESCE(datcollversion,'') = COALESCE(pg_database_collation_actual_version(oid),'') FROM pg_database WHERE datname=current_database()";
 try {
   console.log('PostgreSQL upgrade smoke: creating an isolated 17.7 database.'); run(['build', '--quiet']);
-  started = true; docker([...compose, '-f', override, 'up', '-d', '--wait', '--wait-timeout', '180']);
+  docker(['pull', '--quiet', previous]);
+  started = true; docker([...compose, '-f', override, 'up', '--no-build', '-d', '--wait', '--wait-timeout', '180']);
   const binding = run(['port', 'frontend', '8080']); assert.match(binding, /^127\.0\.0\.1:\d+$/); base = `http://${binding}`;
   assert.match(sql('SHOW server_version'), /^17\.7/); assert.equal(sql(collationQuery), 't');
   const originalVolume = volume(); assert.equal(originalVolume, `${project}_app_postgres_data`);

@@ -1,13 +1,21 @@
 package com.lumora;
 
 import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.images.builder.ImageFromDockerfile;
+import java.nio.file.*;
 
 /** Matches the patched PostgreSQL 17 image in both Compose configurations. */
 final class TestImages {
-    // Testcontainers 2.0.2 misparses combined tag@digest references. Keep the immutable
-    // official digest and declare the verified PostgreSQL compatibility explicitly.
-    static final DockerImageName POSTGRES = DockerImageName.parse(
-            "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73")
-            .asCompatibleSubstituteFor("postgres");
+    static final DockerImageName POSTGRES = DockerImageName.parse(new ImageFromDockerfile()
+            .withDockerfile(dockerfile()).get()).asCompatibleSubstituteFor("postgres");
+    private static Path dockerfile() {
+        Path directory = Path.of("").toAbsolutePath();
+        while (directory != null) {
+            Path file = directory.resolve("docker/postgres/Dockerfile");
+            if (Files.isRegularFile(file)) return file;
+            directory = directory.getParent();
+        }
+        throw new IllegalStateException("The project's hardened PostgreSQL Dockerfile is required");
+    }
     private TestImages() {}
 }

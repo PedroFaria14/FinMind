@@ -1,14 +1,19 @@
 # VEX do gosu — rascunho preservado e decisão local aprovada
 
-## Estado atual
+> **Histórico, não utilizado pelo scan ativo desde a etapa 15.** As imagens foram
+> efetivamente corrigidas e o novo gate bloqueia HIGH/CRITICAL brutos, sem consumir
+> VEX. Os JSONs, hashes e prazo abaixo permanecem intactos para rastreabilidade.
+> Estado atual: [etapa 15](../../etapa-15.md).
+
+## Estado histórico da aprovação
 
 O solicitante aprovou a integração específica e escolheu **Verificador** como alias.
 A versão 2 está em `approved/`, com decisão/revisão próprias, sem assinatura ou
 verificação independente de identidade. O rascunho descrito abaixo permanece
 intacto como histórico e continua não sendo consumível pelo gate.
 
-`tools/vex-policy.mjs` valida a decisão e a integra ao scan com identidade real do
-binário, camadas/relatórios vinculados e validade original. **Último scan local,
+Na etapa 10, `tools/vex-policy.mjs` validava a decisão e a integrava ao scan com identidade real do
+binário, camadas/relatórios vinculados e validade original. **Scan histórico,
 03/12/2026: PASS, 1 crítico bruto, 1 não aplicável aprovado e 0 críticos efetivos.**
 Os quatro críticos Spring da etapa 10 deixaram de aparecer após a migração da
 [etapa 11](../../etapa-11.md), sem ampliação da VEX. HIGH continuam visíveis.
