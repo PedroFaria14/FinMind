@@ -25,6 +25,8 @@ spring:
     time-zone: UTC
     deserialization:
       fail-on-unknown-properties: true
+      # The optional providerConsent flag defaults to false in the existing API contract.
+      fail-on-null-for-primitives: false
   messages:
     basename: messages
     fallback-to-system-locale: false
@@ -62,6 +64,7 @@ logging:
   level:
     # The SDK logs a full prompt on some malformed provider responses. Keep content logging off.
     org.springframework.ai: 'OFF'
+    com.openai: 'OFF'
   structured:
     format:
       console: ecs

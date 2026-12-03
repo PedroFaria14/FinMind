@@ -3,7 +3,7 @@ package com.lumora;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import com.lumora.application.finance.FinanceService;
 import com.lumora.application.assistant.AssistantService;
 import com.lumora.application.port.out.AssistantStore;
@@ -14,7 +14,7 @@ import com.lumora.infrastructure.audio.BoundedAudioProvider;
 import org.springframework.mock.web.MockMultipartFile;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,7 +22,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.*;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.*;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.assertj.core.api.Assertions.*;
@@ -290,7 +290,7 @@ class AssistantIT {
         var result = perform(owner, post("/api/assistant/commands/" + id + "/confirm")).andReturn();
         assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(expected); return json(result);
     }
-    private ResultActions perform(UUID owner, MockHttpServletRequestBuilder request) throws Exception {
+    private ResultActions perform(UUID owner, AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         return mvc.perform(request.with(jwt().jwt(value -> value.subject(owner.toString())).authorities(new SimpleGrantedAuthority("ROLE_USER"))));
     }
     private JsonNode json(MvcResult result) throws Exception { return mapper.readTree(result.getResponse().getContentAsString()); }

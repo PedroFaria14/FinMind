@@ -3,7 +3,7 @@ package com.lumora;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,7 +49,8 @@ class FoundationIT {
     @Test
     void usesPatchedPostgresAndAlignedTomcatRuntime() {
         assertThat(jdbc.queryForObject("show server_version", String.class)).startsWith("17.12");
-        assertThat(org.apache.catalina.util.ServerInfo.getServerNumber()).startsWith("10.1.59.");
+        assertThat(org.apache.catalina.util.ServerInfo.getServerNumber()).startsWith("11.0.27.");
+        assertThat(org.springframework.core.SpringVersion.getVersion()).isEqualTo("7.0.11");
     }
 
     @Test

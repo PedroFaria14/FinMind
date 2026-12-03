@@ -15,6 +15,7 @@ class ErrorCatalogTest {
             Map<?, ?> document = new Yaml(new SafeConstructor(new LoaderOptions())).load(resource);
             var logging = (Map<?, ?>) document.get("logging"); var level = (Map<?, ?>) logging.get("level");
             assertThat(level.get("org.springframework.ai")).isEqualTo("OFF");
+            assertThat(level.get("com.openai")).isEqualTo("OFF");
         }
     }
 

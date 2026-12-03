@@ -7,46 +7,38 @@ import com.lumora.infrastructure.audio.AudioResponseLimit;
 import com.lumora.domain.audio.AudioFormats;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.openai.*;
-import org.springframework.ai.openai.api.OpenAiAudioApi;
-import org.springframework.http.*;
-import org.springframework.retry.support.RetryTemplate;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
 import static org.assertj.core.api.Assertions.*;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 /** Real SDK codecs against local HTTP fixtures. No network request is allowed. */
 class OpenAiAudioProviderTest {
-    private final RestClient.Builder http = RestClient.builder().requestInterceptor(new AudioResponseLimit());
-    private final MockRestServiceServer server = MockRestServiceServer.bindTo(http).build();
-    private final OpenAiAudioApi api = OpenAiAudioApi.builder().baseUrl("https://audio-test.invalid").apiKey("local-http-stub-only")
-            .restClientBuilder(http).responseErrorHandler(new ProviderErrorHandler()).build();
-    private final RetryTemplate retry = RetryTemplate.builder().maxAttempts(1).noBackoff().build();
+    private final OpenAiHttpFixture server = new OpenAiHttpFixture();
+    private final org.springframework.ai.openai.http.okhttp.OpenAiHttpClientBuilderCustomizer transport = com.lumora.infrastructure.assistant.ProviderHttpTransport.audio(java.time.Duration.ofSeconds(2));
     private final OpenAiAudioProvider provider = new OpenAiAudioProvider(
-            new OpenAiAudioTranscriptionModel(api, OpenAiAudioTranscriptionOptions.builder().model("stt-fixture").responseFormat(OpenAiAudioApi.TranscriptResponseFormat.TEXT).build(), retry),
-            new OpenAiAudioSpeechModel(api, OpenAiAudioSpeechOptions.builder().model("tts-fixture").voice("alloy").responseFormat(OpenAiAudioApi.SpeechRequest.AudioResponseFormat.MP3).build(), retry));
+            OpenAiAudioTranscriptionModel.builder().options(OpenAiAudioTranscriptionOptions.builder().baseUrl("https://audio-test.invalid/v1").apiKey("local-http-stub-only")
+                    .model("stt-fixture").maxRetries(0).responseFormat(com.openai.models.audio.AudioResponseFormat.TEXT).build()).httpClientBuilderCustomizer(transport).httpClientBuilderCustomizer(server).build(),
+            OpenAiAudioSpeechModel.builder().options(OpenAiAudioSpeechOptions.builder().baseUrl("https://audio-test.invalid/v1").apiKey("local-http-stub-only")
+                    .model("tts-fixture").maxRetries(0).voice("alloy").responseFormat(OpenAiAudioSpeechOptions.AudioResponseFormat.MP3).build()).httpClientBuilderCustomizer(transport).httpClientBuilderCustomizer(server).build());
     @Test void sendsMultipartWithControlledFilenameAndReturnsEditableText() {
-        server.expect(requestTo("https://audio-test.invalid/v1/audio/transcriptions")).andExpect(method(HttpMethod.POST))
-                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("filename=\"recording.wav\"")))
-                .andRespond(withSuccess("editable transcript", MediaType.TEXT_PLAIN));
+        server.respond("/v1/audio/transcriptions", 200, "text/plain", "editable transcript".getBytes(), text -> assertThat(text).contains("filename=\"recording.wav\""));
         assertThat(provider.transcribe(AudioFixtures.wav(16000))).isEqualTo("editable transcript"); server.verify();
     }
     @Test void requestsMp3ForServerControlledText() {
-        server.expect(requestTo("https://audio-test.invalid/v1/audio/speech")).andExpect(method(HttpMethod.POST))
-                .andExpect(content().json("{\"model\":\"tts-fixture\",\"input\":\"controlled reply\",\"voice\":\"alloy\",\"response_format\":\"mp3\"}"))
-                .andRespond(withSuccess(AudioFixtures.mp3(), MediaType.parseMediaType("audio/mpeg")));
+        server.respond("/v1/audio/speech", 200, "audio/mpeg", AudioFixtures.mp3(), text -> {
+            var body = new tools.jackson.databind.ObjectMapper().readTree(text);
+            assertThat(body.get("model").asText()).isEqualTo("tts-fixture");
+            assertThat(body.get("input").asText()).isEqualTo("controlled reply");
+            assertThat(body.get("voice").asText()).isEqualTo("alloy");
+            assertThat(body.get("response_format").asText()).isEqualTo("mp3");
+        });
         assertThat(provider.speak("controlled reply")).isEqualTo(AudioFixtures.mp3()); server.verify();
     }
     @Test void errorBodiesAreSanitizedAndNotRetried() {
-        server.expect(requestTo("https://audio-test.invalid/v1/audio/transcriptions")).andRespond(withServerError().body("private-audio-marker"));
+        server.respond("/v1/audio/transcriptions", 500, "application/json", "private-audio-marker");
         assertThatThrownBy(() -> provider.transcribe(AudioFixtures.wav(16000))).isInstanceOf(AssistantFailure.class).hasMessageNotContaining("private-audio-marker");
         server.verify();
     }
     @Test void oversizedExternalResponseIsStoppedBeforeSdkBuffering() {
-        server.expect(requestTo("https://audio-test.invalid/v1/audio/speech"))
-                .andRespond(withSuccess(new byte[AudioFormats.MAX_BYTES + 1], MediaType.APPLICATION_OCTET_STREAM));
+        server.respond("/v1/audio/speech", 200, "application/octet-stream", new byte[AudioFormats.MAX_BYTES + 1], ignored -> {});
         assertThatThrownBy(() -> provider.speak("reply")).isInstanceOfSatisfying(AssistantFailure.class,
                 failure -> assertThat(failure.reason()).isEqualTo(AssistantFailure.Reason.INVALID_RESPONSE)); server.verify();
     }

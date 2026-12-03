@@ -6,7 +6,7 @@ import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.lumora.application.auth.AuthService;
 import jakarta.servlet.MultipartConfigElement;
 import org.junit.jupiter.api.Test;

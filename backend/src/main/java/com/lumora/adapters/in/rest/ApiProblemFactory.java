@@ -19,6 +19,8 @@ public class ApiProblemFactory {
     public ProblemDetail generic(HttpStatusCode status, Locale locale) {
         String key = status.is5xxServerError() ? "problem.server" : "problem.request";
         var problem = ProblemDetail.forStatusAndDetail(status, message(key + ".detail", locale));
+        // Framework 7 no longer initializes this RFC default; keep the published contract.
+        problem.setType(java.net.URI.create("about:blank"));
         problem.setTitle(message(key + ".title", locale));
         if (status.value() == 400) {
             problem.setProperty("code", ApiError.VALIDATION_ERROR.name());

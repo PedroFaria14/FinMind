@@ -1,7 +1,7 @@
 package com.lumora.infrastructure.security;
 
 import java.io.IOException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.lumora.adapters.in.rest.ApiError;
 import com.lumora.adapters.in.rest.ApiProblemFactory;
 import jakarta.servlet.http.HttpServletRequest;

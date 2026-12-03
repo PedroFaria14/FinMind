@@ -4,7 +4,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import com.lumora.application.auth.AuthService;
 import com.lumora.application.finance.*;
 import com.lumora.domain.finance.FinanceFailure;

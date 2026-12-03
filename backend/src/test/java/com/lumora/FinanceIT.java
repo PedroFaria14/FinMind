@@ -4,12 +4,12 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.lumora.application.port.out.FinanceStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
@@ -189,7 +189,7 @@ class FinanceIT {
             write(user, UUID.randomUUID(), body(wallet, category, "INCOME", value), 400);
         }
         var numeric = mapper.valueToTree(body(wallet, category, "INCOME", "10"));
-        ((com.fasterxml.jackson.databind.node.ObjectNode) numeric).put("amount", 10);
+        ((tools.jackson.databind.node.ObjectNode) numeric).put("amount", 10);
         perform(user, post("/api/transactions").header("Idempotency-Key", UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(numeric))).andExpect(status().isBadRequest());
         var unknown = body(wallet, category, "INCOME", "10"); unknown.put("userId", UUID.randomUUID().toString());

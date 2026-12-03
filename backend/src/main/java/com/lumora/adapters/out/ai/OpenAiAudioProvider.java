@@ -19,15 +19,19 @@ public final class OpenAiAudioProvider implements AudioProvider {
     @Override public String transcribe(byte[] wav) {
         if (!transcriptionAvailable()) throw unavailable();
         try {
-            return transcription.call(new ByteArrayResource(wav) {
+            return transcription.call(new org.springframework.ai.audio.transcription.AudioTranscriptionPrompt(new ByteArrayResource(wav) {
                 @Override public String getFilename() { return "recording.wav"; }
-            });
-        } catch (RestClientException exception) { throw unavailable(); }
+            })).getResult().getOutput();
+        } catch (RuntimeException exception) { throw sanitized(exception); }
     }
     @Override public byte[] speak(String controlledText) {
         if (!speechAvailable()) throw unavailable();
         try { return speech.call(controlledText); }
-        catch (RestClientException exception) { throw unavailable(); }
+        catch (RuntimeException exception) { throw sanitized(exception); }
+    }
+    private static AssistantFailure sanitized(RuntimeException exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) if (cause instanceof AssistantFailure failure) return failure;
+        return new AssistantFailure(exception instanceof com.openai.errors.OpenAIInvalidDataException ? AssistantFailure.Reason.INVALID_RESPONSE : AssistantFailure.Reason.PROVIDER_UNAVAILABLE);
     }
     private static AssistantFailure unavailable() { return new AssistantFailure(AssistantFailure.Reason.PROVIDER_UNAVAILABLE); }
 }

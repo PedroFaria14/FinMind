@@ -1,30 +1,21 @@
 package com.lumora.adapters.out.ai;
 
 import java.util.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.lumora.domain.assistant.*;
-import com.lumora.infrastructure.assistant.ProviderErrorHandler;
+import com.lumora.infrastructure.assistant.ProviderHttpTransport;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.openai.*;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.http.*;
-import org.springframework.retry.support.RetryTemplate;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
 import static org.assertj.core.api.Assertions.*;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 /** Actual Spring AI/OpenAI codec/tool loop against an in-process HTTP stub, never the cloud. */
 class OpenAiAssistantInterpreterTest {
-    private final RestClient.Builder http = RestClient.builder();
-    private final MockRestServiceServer server = MockRestServiceServer.bindTo(http).build();
+    private final OpenAiHttpFixture server = new OpenAiHttpFixture();
     private final OpenAiAssistantInterpreter interpreter = new OpenAiAssistantInterpreter(OpenAiChatModel.builder()
-            .openAiApi(OpenAiApi.builder().baseUrl("https://wire-test.invalid").apiKey("local-http-stub-only")
-                    .restClientBuilder(http).responseErrorHandler(new ProviderErrorHandler()).build())
-            .defaultOptions(OpenAiChatOptions.builder().model("local-stub-model").parallelToolCalls(false).maxTokens(512).build())
-            .toolCallingManager(new RestrictedToolCallingManager())
-            .retryTemplate(RetryTemplate.builder().maxAttempts(1).noBackoff().build()).build());
+            .options(OpenAiChatOptions.builder().baseUrl("https://wire-test.invalid/v1").apiKey("local-http-stub-only")
+                    .model("local-stub-model").maxRetries(0).parallelToolCalls(false).maxTokens(512).build())
+            .httpClientBuilderCustomizer(ProviderHttpTransport.chat(java.time.Duration.ofSeconds(2)))
+            .httpClientBuilderCustomizer(server).build());
 
     @Test
     void capturesOneToolWithoutFinancialDataOrASecondProviderRequest() throws Exception {
@@ -52,10 +43,43 @@ class OpenAiAssistantInterpreterTest {
     }
     @Test
     void providerErrorsDoNotEchoTheirBodies() {
-        server.expect(requestTo("https://wire-test.invalid/v1/chat/completions"))
-                .andRespond(withServerError().body("private-prompt-and-key-must-not-be-exposed"));
+        server.respond("/v1/chat/completions", 500, "application/json", "private-prompt-and-key-must-not-be-exposed");
         assertThatThrownBy(() -> interpreter.interpret("private command"))
-                .isInstanceOf(AssistantFailure.class).hasMessageNotContaining("private-prompt"); server.verify();
+                .isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.reason()).isEqualTo(AssistantFailure.Reason.PROVIDER_UNAVAILABLE))
+                .hasMessageNotContaining("private-prompt"); server.verify();
+    }
+    @Test
+    void duplicateFieldsNumericAmountsAndUnexpectedArgumentsRemainInvalid() throws Exception {
+        for (String arguments : List.of(
+                "{\"amount\":\"1.00\",\"amount\":\"2.00\",\"categoryName\":\"Food\",\"date\":\"TODAY\"}",
+                "{\"amount\":1.00,\"categoryName\":\"Food\",\"date\":\"TODAY\"}",
+                "{\"amount\":\"1.00\",\"categoryName\":\"Food\",\"date\":\"TODAY\",\"confirm\":true}")) {
+            respond(List.of(Map.of("id", "invalid-tool", "type", "function", "function",
+                    Map.of("name", "proposeExpense", "arguments", arguments))), null);
+            assertThatThrownBy(() -> interpreter.interpret("private-marker"))
+                    .isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.reason()).isEqualTo(AssistantFailure.Reason.INVALID_RESPONSE));
+            server.verify();
+        }
+    }
+
+    @Test
+    void excessiveSuccessfulChatBodyIsBoundedBeforeSdkParsing() {
+        server.respond("/v1/chat/completions", 200, "application/json",
+                "x".repeat(com.lumora.domain.audio.AudioFormats.MAX_BYTES + 1));
+        assertThatThrownBy(() -> interpreter.interpret("private-marker"))
+                .isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.reason()).isEqualTo(AssistantFailure.Reason.INVALID_RESPONSE));
+        server.verify();
+    }
+
+    @Test
+    void rejectsCustomToolsBeforeTheSdkCanFilterThemOut() throws Exception {
+        var custom = Map.<String, Object>of("id", "unsupported-tool", "type", "custom", "custom", Map.of("name", "untrusted", "input", "ignored"));
+        for (var calls : List.of(List.of(custom), List.of(custom, tool("getBalance", Map.of())))) {
+            respond(calls, null);
+            assertThatThrownBy(() -> interpreter.interpret("private-marker"))
+                    .isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.reason()).isEqualTo(AssistantFailure.Reason.INVALID_RESPONSE));
+            server.verify();
+        }
     }
 
     @Test
@@ -64,8 +88,7 @@ class OpenAiAssistantInterpreterTest {
         assertThatThrownBy(() -> interpreter.interpret("private-marker"))
                 .isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.reason()).isEqualTo(AssistantFailure.Reason.INVALID_RESPONSE));
         server.verify(); server.reset();
-        server.expect(requestTo("https://wire-test.invalid/v1/chat/completions"))
-                .andRespond(withSuccess("{\"unexpected\":true}", MediaType.APPLICATION_JSON));
+        server.respond("/v1/chat/completions", 200, "application/json", "{\"unexpected\":true}");
         assertThatThrownBy(() -> interpreter.interpret("private-marker"))
                 .isInstanceOfSatisfying(AssistantFailure.class, failure -> assertThat(failure.reason()).isEqualTo(AssistantFailure.Reason.INVALID_RESPONSE));
         server.verify();
@@ -78,7 +101,6 @@ class OpenAiAssistantInterpreterTest {
         if (!calls.isEmpty()) message.put("tool_calls", calls);
         var body = Map.of("id", "local-response", "object", "chat.completion", "created", 1, "model", "local-stub-model", "choices",
                 List.of(Map.of("index", 0, "message", message, "finish_reason", calls.isEmpty() ? "stop" : "tool_calls")));
-        server.expect(requestTo("https://wire-test.invalid/v1/chat/completions")).andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess(new ObjectMapper().writeValueAsString(body), MediaType.APPLICATION_JSON));
+        server.respond("/v1/chat/completions", 200, "application/json", new ObjectMapper().writeValueAsString(body));
     }
 }

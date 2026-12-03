@@ -22,7 +22,11 @@ public class OpenAiAssistantInterpreter implements AssistantInterpreter {
             Only BRL/reais are supported. No currency conversion, budgets or professional financial advice.
             """;
     private final ChatClient client;
-    public OpenAiAssistantInterpreter(ChatModel model) { this.client = ChatClient.create(model); }
+    public OpenAiAssistantInterpreter(ChatModel model) {
+        this.client = ChatClient.builder(model).defaultAdvisors(
+                org.springframework.ai.chat.client.advisor.ToolCallingAdvisor.builder()
+                        .toolCallingManager(new RestrictedToolCallingManager()).build()).build();
+    }
 
     @Override
     public AssistantIntent interpret(String message) {
@@ -38,8 +42,9 @@ public class OpenAiAssistantInterpreter implements AssistantInterpreter {
             if (capture.invalid) throw new AssistantFailure(AssistantFailure.Reason.INVALID_RESPONSE);
             for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
                 if (cause instanceof AssistantFailure failure) throw failure;
-                if (cause instanceof IllegalArgumentException || cause instanceof IllegalStateException || cause instanceof NullPointerException
-                        || cause instanceof com.fasterxml.jackson.core.JsonProcessingException
+                if (cause instanceof com.openai.errors.OpenAIInvalidDataException
+                        || cause instanceof IllegalArgumentException || cause instanceof IllegalStateException || cause instanceof NullPointerException
+                        || cause instanceof com.fasterxml.jackson.core.JsonProcessingException || cause instanceof tools.jackson.core.JacksonException
                         || cause instanceof org.springframework.http.converter.HttpMessageConversionException) {
                     throw new AssistantFailure(AssistantFailure.Reason.INVALID_RESPONSE);
                 }
